@@ -1,0 +1,265 @@
+{
+  "contractName": "ResultAnchor",
+  "solcVersion": "0.8.24",
+  "optimizer": {
+    "enabled": true,
+    "runs": 200
+  },
+  "abi": [
+    {
+      "inputs": [],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "digest",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint256",
+          "name": "anchoredAtTimestamp",
+          "type": "uint256"
+        }
+      ],
+      "name": "AlreadyAnchored",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "EmptyBatch",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NotOwner",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NotPublisher",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "ZeroAddress",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "ZeroDigest",
+      "type": "error"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "digest",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "timestamp",
+          "type": "uint256"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "publishedBy",
+          "type": "address"
+        }
+      ],
+      "name": "Anchored",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "previousOwner",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "newOwner",
+          "type": "address"
+        }
+      ],
+      "name": "OwnershipTransferred",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "account",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "bool",
+          "name": "allowed",
+          "type": "bool"
+        }
+      ],
+      "name": "PublisherSet",
+      "type": "event"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "digest",
+          "type": "bytes32"
+        }
+      ],
+      "name": "anchoredAt",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "name": "isPublisher",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "digest",
+          "type": "bytes32"
+        }
+      ],
+      "name": "recordHash",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32[]",
+          "name": "digests",
+          "type": "bytes32[]"
+        }
+      ],
+      "name": "recordHashes",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "account",
+          "type": "address"
+        },
+        {
+          "internalType": "bool",
+          "name": "allowed",
+          "type": "bool"
+        }
+      ],
+      "name": "setPublisher",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "totalAnchored",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "newOwner",
+          "type": "address"
+        }
+      ],
+      "name": "transferOwnership",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "digest",
+          "type": "bytes32"
+        }
+      ],
+      "name": "verify",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "anchored",
+          "type": "bool"
+        },
+        {
+          "internalType": "uint256",
+          "name": "anchoredAtTimestamp",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x608060405234801561000f575f80fd5b505f80546001600160a01b031916339081178255808252600160208190526040808420805460ff1916909217909155519091907f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0908290a36040516001815233907f7caa8f8f06897e1155bc1f07edd62aa5b0c96ea5f16f620688d633a9769ff4b89060200160405180910390a26105c2806100aa5f395ff3fe608060405234801561000f575f80fd5b5060043610610090575f3560e01c80639591a610116100635780639591a61014610143578063a212e36f14610170578063ece1183614610179578063f2fde38b1461018c578063f661a3631461019f575f80fd5b806341859ac814610094578063618bb079146100cb57806375e36616146100e05780638da5cb5b14610119575b5f80fd5b6100b66100a2366004610499565b60016020525f908152604090205460ff1681565b60405190151581526020015b60405180910390f35b6100de6100d93660046104b9565b6101b2565b005b6101026100ee3660046104f2565b5f9081526002602052604090205480151591565b6040805192151583526020830191909152016100c2565b5f5461012b906001600160a01b031681565b6040516001600160a01b0390911681526020016100c2565b6101626101513660046104f2565b5f9081526002602052604090205490565b6040519081526020016100c2565b61016260035481565b6100de6101873660046104f2565b610261565b6100de61019a366004610499565b61029c565b6100de6101ad366004610509565b610346565b5f546001600160a01b031633146101dc576040516330cd747160e01b815260040160405180910390fd5b6001600160a01b0382166102035760405163d92e233d60e01b815260040160405180910390fd5b6001600160a01b0382165f81815260016020908152604091829020805460ff191685151590811790915591519182527f7caa8f8f06897e1155bc1f07edd62aa5b0c96ea5f16f620688d633a9769ff4b8910160405180910390a25050565b335f9081526001602052604090205460ff1661029057604051633664441d60e11b815260040160405180910390fd5b610299816103ce565b50565b5f546001600160a01b031633146102c6576040516330cd747160e01b815260040160405180910390fd5b6001600160a01b0381166102ed5760405163d92e233d60e01b815260040160405180910390fd5b5f80546040516001600160a01b03808516939216917f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e091a35f80546001600160a01b0319166001600160a01b0392909216919091179055565b335f9081526001602052604090205460ff1661037557604051633664441d60e11b815260040160405180910390fd5b5f8190036103965760405163c2e5347d60e01b815260040160405180910390fd5b5f5b818110156103c9576103c18383838181106103b5576103b5610578565b905060200201356103ce565b600101610398565b505050565b806103ec5760405163506f3a1b60e01b815260040160405180910390fd5b5f8181526002602052604090205480156104275760405163197052c760e31b8152600481018390526024810182905260440160405180910390fd5b5f8281526002602090815260409182902042908190556003805460010190559151918252339184917f84dbb9ce184d1878830cd808f179fc6831bdd837296520e4726615daf660c9cf910160405180910390a35050565b80356001600160a01b0381168114610494575f80fd5b919050565b5f602082840312156104a9575f80fd5b6104b28261047e565b9392505050565b5f80604083850312156104ca575f80fd5b6104d38361047e565b9150602083013580151581146104e7575f80fd5b809150509250929050565b5f60208284031215610502575f80fd5b5035919050565b5f806020838503121561051a575f80fd5b823567ffffffffffffffff80821115610531575f80fd5b818501915085601f830112610544575f80fd5b813581811115610552575f80fd5b8660208260051b8501011115610566575f80fd5b60209290920196919550909350505050565b634e487b7160e01b5f52603260045260245ffdfea264697066735822122064766b54e46f8c23dedf6eaf897bb0ba973bd1010c9eeb80fa32a678313de6d264736f6c63430008180033"
+}
