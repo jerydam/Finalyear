@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Loader2, CheckSquare, ShieldCheck, Undo2 } from 'lucide-react'
+import { Loader2, CheckSquare, ShieldCheck, Undo2, Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { StatusPill } from '@/components/status-pill'
+import { BatchReview } from '@/components/academic/batch-review'
 import { PageHeader } from '@/components/page-header'
 import { PageError, PageLoading } from '@/components/academic/page-state'
 import {
@@ -15,6 +16,20 @@ import {
   type PendingResultGroup,
   type RejectResultsResponse,
 } from '@/lib/api'
+
+const keyOf = (g: PendingResultGroup) => `${g.course_id}-${g.session}-${g.semester}`
+
+const approve = (group: PendingResultGroup) =>
+  api.post<ApproveResultsResponse>('/api/admin/results/approve', {
+    course_id: group.course_id,
+    session: group.session,
+    semester: group.semester,
+  })
+
+interface BatchOutcome {
+  published: { code: string; result: ApproveResultsResponse }[]
+  failed: { code: string; reason: string }[]
+}
 
 export default function AdminApprovalsPage() {
   const [pending, setPending] = useState<PendingResultGroup[]>([])
@@ -27,6 +42,13 @@ export default function AdminApprovalsPage() {
   const [rejectingKey, setRejectingKey] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [isRejecting, setIsRejecting] = useState(false)
+  const [openKey, setOpenKey] = useState<string | null>(null)
+
+  // Approving several courses at once.
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [confirming, setConfirming] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [outcome, setOutcome] = useState<BatchOutcome | null>(null)
 
   const loadPending = async () => {
     try {
@@ -45,14 +67,10 @@ export default function AdminApprovalsPage() {
   }, [])
 
   const handleApprove = async (group: PendingResultGroup) => {
-    const key = `${group.course_id}-${group.session}-${group.semester}`
-    setApprovingKey(key)
+    setApprovingKey(keyOf(group))
+    setOutcome(null)
     try {
-      const result = await api.post<ApproveResultsResponse>('/api/admin/results/approve', {
-        course_id: group.course_id,
-        session: group.session,
-        semester: group.semester,
-      })
+      const result = await approve(group)
       toast.success(result.message || 'Results published')
 
       // Anchoring is best-effort by design — the results are published either
@@ -71,6 +89,27 @@ export default function AdminApprovalsPage() {
     } finally {
       setApprovingKey(null)
     }
+  }
+
+  const handleApproveSelected = async (groups: PendingResultGroup[]) => {
+    setConfirming(false)
+    setLastAnchored(null)
+    setOutcome(null)
+    const summary: BatchOutcome = { published: [], failed: [] }
+    // One at a time: each course sends its own blockchain transaction, and
+    // sending them together would make them clash.
+    for (const [i, group] of groups.entries()) {
+      setProgress({ done: i, total: groups.length })
+      try {
+        summary.published.push({ code: group.course_code, result: await approve(group) })
+      } catch (err: unknown) {
+        summary.failed.push({ code: group.course_code, reason: errorMessage(err, 'Could not be approved') })
+      }
+    }
+    setOutcome(summary)
+    setSelected(new Set())
+    await loadPending()
+    setProgress(null)
   }
 
   const handleReject = async (e: React.FormEvent, group: PendingResultGroup) => {
@@ -97,9 +136,23 @@ export default function AdminApprovalsPage() {
 
   if (error) return <PageError title="Could not load pending results" detail={error} />
 
+  const ready = pending.filter(g => g.returned_count === 0)
+  const chosen = ready.filter(g => selected.has(keyOf(g)))
+  const chosenResults = chosen.reduce((sum, g) => sum + g.submitted_count, 0)
+  const busy = approvingKey !== null || progress !== null
+
+  const toggle = (key: string) => {
+    setConfirming(false)
+    setSelected(prev => {
+      const next = new Set(prev)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
+  }
+
   return (
     <div className="space-y-6">
-      <PageHeader title="Approvals" description="Students cannot see submitted grades until you publish them here. Send a batch back if its marks need correcting." />
+      <PageHeader title="Approvals" description="Students cannot see submitted grades until you publish them here. View the marks first, and send a batch back if its marks need correcting." />
 
       {pending.length === 0 ? (
         <div className="panel rounded-xl p-12 text-center">
@@ -147,10 +200,66 @@ export default function AdminApprovalsPage() {
         </motion.div>
       )}
 
+      {/* ── What approving several did ── */}
+      {outcome && (
+        <div role="status" className="panel rounded-xl border-gold/40 p-5 text-sm">
+          <p className="font-semibold">
+            Published {outcome.published.length} course{outcome.published.length === 1 ? '' : 's'},{' '}
+            {outcome.published.reduce((sum, p) => sum + p.result.record_count, 0)} results
+          </p>
+          {outcome.published.length > 0 && (
+            <p className="mt-1 text-muted-foreground">
+              {outcome.published.filter(p => p.result.chain_tx_hash).length} of {outcome.published.length} sent to the blockchain.
+            </p>
+          )}
+          {outcome.failed.length > 0 && (
+            <ul className="mt-3 list-disc space-y-1 pl-5">
+              {outcome.failed.map(f => <li key={f.code}><strong>{f.code}</strong> was not published: {f.reason}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* ── Approve several at once ── */}
+      {ready.length > 1 && (
+        <div className="panel sticky top-20 z-10 flex min-h-20 flex-wrap items-center justify-between gap-4 rounded-xl px-6 py-4">
+          <label className="flex cursor-pointer items-center gap-3 text-sm font-semibold">
+            <input
+              type="checkbox"
+              className="size-5 accent-primary"
+              checked={chosen.length === ready.length}
+              disabled={busy}
+              onChange={() => {
+                setConfirming(false)
+                setSelected(chosen.length === ready.length ? new Set() : new Set(ready.map(keyOf)))
+              }}
+            />
+            {chosen.length === 0 ? `Select all ${ready.length} courses` : `${chosen.length} of ${ready.length} selected, ${chosenResults} results`}
+          </label>
+          {progress ? (
+            <p role="status" className="flex items-center gap-2 text-sm font-semibold">
+              <Loader2 className="size-4 animate-spin" /> Publishing {progress.done + 1} of {progress.total}. Keep this page open.
+            </p>
+          ) : confirming ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm">Students will see these results straight away.</p>
+              <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
+              <Button onClick={() => handleApproveSelected(chosen)}>
+                <CheckSquare /> Yes, publish {chosen.length}
+              </Button>
+            </div>
+          ) : (
+            <Button disabled={chosen.length === 0 || busy} onClick={() => setConfirming(true)}>
+              <CheckSquare /> Approve selected
+            </Button>
+          )}
+        </div>
+      )}
+
       {pending.length > 0 && (
         <div className="space-y-4">
           {pending.map((group, i) => {
-            const key = `${group.course_id}-${group.session}-${group.semester}`
+            const key = keyOf(group)
             const withLecturer = group.returned_count > 0
             const total = group.submitted_count + group.returned_count
             return (
@@ -162,6 +271,16 @@ export default function AdminApprovalsPage() {
                 className="panel flex flex-wrap items-center justify-between gap-5 rounded-xl p-6"
               >
                 <div className="flex items-start gap-4">
+                  {!withLecturer && ready.length > 1 && (
+                    <input
+                      type="checkbox"
+                      className="mt-5 size-5 shrink-0 accent-primary"
+                      aria-label={`Select ${group.course_code}`}
+                      checked={selected.has(key)}
+                      disabled={busy}
+                      onChange={() => toggle(key)}
+                    />
+                  )}
                   <div className="shrink-0 rounded-lg bg-gold px-4 py-2.5 text-center text-primary-foreground">
                     <p className="display text-2xl font-extrabold leading-none tabular-nums">{total}</p>
                     <p className="mt-1 text-xs font-semibold">result{total === 1 ? '' : 's'}</p>
@@ -169,6 +288,9 @@ export default function AdminApprovalsPage() {
                   <div>
                     <p className="display text-lg font-bold">{group.course_code}: {group.course_title}</p>
                     <p className="mt-1 text-sm text-muted-foreground">{group.session}, {group.semester} Semester</p>
+                    {group.submitted_by?.length > 0 && (
+                      <p className="mt-0.5 text-sm text-muted-foreground">Uploaded by {group.submitted_by.join(', ')}</p>
+                    )}
                     {withLecturer && (
                       <p className="mt-2 max-w-xl break-words text-sm">
                         <StatusPill tone="wait">Being corrected by the lecturer</StatusPill>
@@ -177,21 +299,25 @@ export default function AdminApprovalsPage() {
                     )}
                   </div>
                 </div>
-                {!withLecturer && rejectingKey !== key && (
-                  <div className="flex flex-wrap gap-3">
+                <div className="flex flex-wrap gap-3">
+                  <Button variant="outline" aria-expanded={openKey === key} onClick={() => setOpenKey(openKey === key ? null : key)}>
+                    {openKey === key ? <><EyeOff /> Hide marks</> : <><Eye /> View marks</>}
+                  </Button>
+                  {!withLecturer && rejectingKey !== key && (<>
                     <Button
                       variant="outline"
-                      disabled={approvingKey === key}
+                      disabled={busy}
                       onClick={() => { setRejectingKey(key); setReason('') }}
                     >
                       <Undo2 /> Reject
                     </Button>
-                    <Button onClick={() => handleApprove(group)} disabled={approvingKey === key}>
+                    <Button onClick={() => handleApprove(group)} disabled={busy}>
                       {approvingKey === key ? <Loader2 className="animate-spin" /> : <CheckSquare />}
                       Approve & Publish
                     </Button>
-                  </div>
-                )}
+                  </>)}
+                </div>
+                {openKey === key && <div className="w-full"><BatchReview group={group} /></div>}
                 {!withLecturer && rejectingKey === key && (
                   <form onSubmit={e => handleReject(e, group)} className="w-full border-t pt-5">
                     <label htmlFor={`reason-${key}`} className="text-sm font-semibold">
@@ -209,7 +335,7 @@ export default function AdminApprovalsPage() {
                     />
                     <div className="mt-3 flex flex-wrap justify-end gap-3">
                       <Button type="button" variant="outline" onClick={() => setRejectingKey(null)}>Cancel</Button>
-                      <Button type="submit" disabled={isRejecting || !reason.trim()}>
+                      <Button type="submit" disabled={isRejecting || busy || !reason.trim()}>
                         {isRejecting ? <Loader2 className="animate-spin" /> : <Undo2 />}
                         Send back to lecturer
                       </Button>

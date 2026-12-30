@@ -337,6 +337,7 @@ class PendingResultGroup(BaseModel):
     semester: str
     submitted_count: int
     returned_count: int = 0
+    submitted_by: list[str] = Field(default_factory=list, description="Who entered the marks.")
     return_reason: str | None = None
 
 

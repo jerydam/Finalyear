@@ -832,7 +832,8 @@ async def list_pending_results(
             db.table("results")
             .select(
                 "course_id, session, semester, approval_status, return_reason, "
-                "courses(course_code, course_title)"
+                "courses(course_code, course_title), "
+                "srms_profiles!results_submitted_by_fkey(full_name)"
             )
             .in_("approval_status", ["SUBMITTED", "RETURNED"])
             .execute()
@@ -857,7 +858,11 @@ async def list_pending_results(
                 "submitted_count": 0,
                 "returned_count": 0,
                 "return_reason": None,
+                "submitted_by": [],
             }
+        lecturer = (row.get("srms_profiles") or {}).get("full_name")
+        if lecturer and lecturer not in grouped[key]["submitted_by"]:
+            grouped[key]["submitted_by"].append(lecturer)
         if row["approval_status"] == "RETURNED":
             grouped[key]["returned_count"] += 1
             grouped[key]["return_reason"] = row["return_reason"]

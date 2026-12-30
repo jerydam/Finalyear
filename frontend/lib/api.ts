@@ -272,6 +272,8 @@ export interface PendingResultGroup {
   /** Results sent back and not yet resubmitted. Above zero, the batch cannot be approved. */
   returned_count: number
   return_reason: string | null
+  /** Names of the people who entered these marks. */
+  submitted_by: string[]
 }
 
 export interface RejectResultsResponse {
