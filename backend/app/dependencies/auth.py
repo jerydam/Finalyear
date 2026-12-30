@@ -57,6 +57,10 @@ async def get_current_user(
 
     try:
         if header.get("alg") == "HS256":
+            # An empty secret is a key anyone can sign with, so a project that
+            # uses asymmetric keys (secret left blank) must refuse HS256.
+            if not settings.SUPABASE_JWT_SECRET:
+                raise JWTError("HS256 tokens are not accepted by this deployment")
             payload = jwt.decode(
                 token,
                 settings.SUPABASE_JWT_SECRET,

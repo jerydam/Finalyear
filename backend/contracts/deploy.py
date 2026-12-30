@@ -11,7 +11,7 @@ The deploying key becomes both `owner` and the first authorised publisher, so
 the same key the API signs anchors with is the one to deploy from.
 
 Testnet first. Suggested faucets for the networks the project targets:
-  Celo Alfajores  — https://faucet.celo.org/alfajores   (chain id 44787)
+  Celo Sepolia    — https://faucet.celo.org/celo-sepolia (chain id 11142220)
   Polygon Amoy    — https://faucet.polygon.technology/  (chain id 80002)
   BNB testnet     — https://testnet.bnbchain.org/faucet-smart (chain id 97)
 """

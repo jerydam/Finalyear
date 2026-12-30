@@ -235,12 +235,16 @@ drop policy if exists results_insert_lecturer_or_admin on results;
 create policy results_insert_lecturer_or_admin on results
     for insert with check (
         (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
-        or exists (
-            select 1 from lecturer_courses lc
-            where lc.lecturer_id = auth.uid()
-              and lc.course_id = results.course_id
-              and lc.session = results.session
-              and lc.semester = results.semester
+        or (
+            -- A lecturer may only submit; publishing requires an admin.
+            approval_status = 'SUBMITTED'
+            and exists (
+                select 1 from lecturer_courses lc
+                where lc.lecturer_id = auth.uid()
+                  and lc.course_id = results.course_id
+                  and lc.session = results.session
+                  and lc.semester = results.semester
+            )
         )
     );
 

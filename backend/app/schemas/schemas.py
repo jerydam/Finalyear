@@ -339,11 +339,11 @@ class AuditLogRecord(BaseModel):
 
 
 class ManualHandoffRecord(BaseModel):
-    """A student whose credentials couldn't be emailed — surfaced once, right
+    """An account whose credentials couldn't be emailed — surfaced once, right
     after upload (or a reset), for ICT to hand over in person. This is the
     only time a plaintext password is ever exposed by the API."""
 
-    matric_no: str
+    matric_no: str | None = None  # lecturers have none
     full_name: str
     email: str
     temporary_password: str
@@ -351,10 +351,11 @@ class ManualHandoffRecord(BaseModel):
 
 
 class RosterUploadResponse(BaseModel):
-    """Confirmation payload for a bulk student-roster upload."""
+    """Confirmation payload for a bulk student or lecturer upload."""
 
     total: int
     accounts_created: int
+    already_existed: int = 0
     emails_sent: int
     manual_handoff: list[ManualHandoffRecord]
     errors: list[str]

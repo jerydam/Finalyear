@@ -155,7 +155,7 @@ export default function AdminStudentsPage() {
                 </TableHeader>
                 <TableBody>
                   {uploadResult.manual_handoff.map(m => (
-                    <TableRow key={m.matric_no}>
+                    <TableRow key={m.email}>
                       <TableCell className="font-mono">{m.matric_no}</TableCell>
                       <TableCell>{m.full_name}</TableCell>
                       <TableCell className="text-xs">{m.email}</TableCell>

@@ -16,7 +16,8 @@ import {
   Users,
   BookMarked,
   CheckSquare,
-  ScrollText
+  ScrollText,
+  FileSpreadsheet
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
@@ -51,6 +52,7 @@ const lecturerNavItems: NavItem[] = [
 
 const adminNavItems: NavItem[] = [
   { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/admin/import', label: 'Import Data', icon: FileSpreadsheet },
   { href: '/admin/users', label: 'Users', icon: Users },
   { href: '/admin/students', label: 'Students', icon: GraduationCap },
   { href: '/admin/courses', label: 'Courses', icon: BookMarked },

@@ -14,15 +14,19 @@ from app.config import settings
 _SENDGRID_URL = "https://api.sendgrid.com/v3/mail/send"
 
 
-def send_credentials_email(to_email: str, full_name: str, matric_no: str, password: str) -> None:
+def send_credentials_email(to_email: str, full_name: str, matric_no: str | None, password: str) -> None:
     """
-    Send login credentials to a student's email.
+    Send login credentials to a student or lecturer (who has no matric number).
 
     Raises `RuntimeError` if SendGrid isn't configured, or
     `httpx.HTTPStatusError` on any non-2xx response (e.g. unverified sender,
     invalid/rejected recipient) — callers should catch either and route the
     student to manual hand-off instead of silently losing the password.
     """
+    # Reserved test domains never deliver, and bounces hurt the sender's reputation.
+    if to_email.lower().endswith((".test", ".local", ".invalid", ".example")):
+        raise RuntimeError("Sample address — no email was sent.")
+
     if not settings.SENDGRID_API_KEY or not settings.SENDGRID_FROM_EMAIL:
         raise RuntimeError(
             "SENDGRID_API_KEY / SENDGRID_FROM_EMAIL are not configured — set them in backend/.env."
@@ -32,8 +36,8 @@ def send_credentials_email(to_email: str, full_name: str, matric_no: str, passwo
     body = (
         f"Hello {full_name},\n\n"
         f"Your account has been created on the Student Result Management System.\n\n"
-        f"Matric Number: {matric_no}\n"
-        f"Email: {to_email}\n"
+        + (f"Matric Number: {matric_no}\n" if matric_no else "")
+        + f"Email: {to_email}\n"
         f"Password: {password}\n\n"
         f"Please log in and keep these details safe. If you did not expect this "
         f"email, contact your school's ICT department.\n"

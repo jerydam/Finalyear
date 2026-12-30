@@ -49,7 +49,7 @@ from app.schemas.schemas import (
 )
 from app.utils.chain import explorer_url, is_configured as chain_is_configured, publish_digest
 from app.utils.email import send_credentials_email
-from app.utils.file_parsing import parse_tabular_file
+from app.utils.file_parsing import cell_text, parse_tabular_file
 from app.utils.web3_anchor import (
     canonical_batch_payload,
     chain_status_for,
@@ -59,6 +59,15 @@ from app.utils.web3_anchor import (
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
 
 _admin_guard = verify_role(["admin"])
+
+
+# Letters and digits only, minus look-alikes (0/O, 1/l/I): these get read off a
+# printed list, and a leading symbol would be mangled by spreadsheet apps.
+_PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _temporary_password() -> str:
+    return "".join(secrets.choice(_PASSWORD_ALPHABET) for _ in range(12))
 
 
 def _write_audit_log(action: str, performed_by: str, target_id: str, new_value: dict, old_value: dict | None = None) -> None:
@@ -96,7 +105,7 @@ async def create_user(
             detail="matric_no is required when role='student'.",
         )
 
-    temp_password = secrets.token_urlsafe(9)
+    temp_password = _temporary_password()
 
     try:
         auth_response = supabase_admin.auth.admin.create_user({
@@ -242,6 +251,142 @@ def _placeholder_email(matric_no: str) -> str:
     return f"{sanitized}@students.local"
 
 
+async def _read_people(file: UploadFile, sheet: str, required: set[str]) -> list[dict]:
+    try:
+        return parse_tabular_file(file.filename or "", await file.read(), required, sheet=sheet)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+def _bulk_create_accounts(
+    rows: list[dict], role: str, user: dict[str, Any], db: Client
+) -> RosterUploadResponse:
+    """
+    Create one account per row. Rows whose email or matric number already has an
+    account are skipped, so an interrupted upload can simply be repeated.
+    """
+    try:
+        existing = db.table("srms_profiles").select("email, matric_no").execute().data or []
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Database error while checking existing accounts: {exc}",
+        )
+    seen_emails = {p["email"].lower() for p in existing}
+    seen_matrics = {p["matric_no"].lower() for p in existing if p["matric_no"]}
+
+    accounts_created = emails_sent = already_existed = 0
+    errors: list[str] = []
+    manual_handoff: list[ManualHandoffRecord] = []
+
+    for number, row in enumerate(rows, start=2):  # row 1 is the header
+        matric_no = cell_text(row.get("matric_no")) if role == "student" else ""
+        full_name = cell_text(row.get("full_name"))
+        email = cell_text(row.get("email")).lower()
+        label = matric_no or full_name or email
+
+        if not full_name or not (matric_no if role == "student" else email):
+            needed = "matric_no" if role == "student" else "email"
+            errors.append(f"Row {number}: missing {needed} or full_name.")
+            continue
+
+        has_real_email = bool(email)
+        if not has_real_email:
+            email = _placeholder_email(matric_no)
+
+        if email in seen_emails or (matric_no and matric_no.lower() in seen_matrics):
+            already_existed += 1
+            continue
+
+        temp_password = _temporary_password()
+
+        try:
+            auth_response = supabase_admin.auth.admin.create_user({
+                "email": email,
+                "password": temp_password,
+                "email_confirm": True,
+                "app_metadata": {"role": role},
+                "user_metadata": {"full_name": full_name},
+            })
+        except Exception as exc:
+            errors.append(f"Row {number}: could not create account for {label}: {exc}")
+            continue
+
+        new_user_id = auth_response.user.id
+
+        try:
+            db.table("srms_profiles").upsert({
+                "id": new_user_id,
+                "email": email,
+                "full_name": full_name,
+                "role": role,
+                "department": cell_text(row.get("department")) or None,
+                "matric_no": matric_no or None,
+                "level": (cell_text(row.get("level")) or None) if role == "student" else None,
+                "is_active": True,
+                "credentials_email_sent": False,
+            }).execute()
+        except Exception as exc:
+            # Remove the login just created, or a retry would hit "already registered".
+            try:
+                supabase_admin.auth.admin.delete_user(new_user_id)
+            except Exception as cleanup_exc:
+                print(f"[IMPORT ERROR] Orphaned login {new_user_id}: {cleanup_exc}")
+            errors.append(f"Row {number}: could not save profile for {label}: {exc}")
+            continue
+
+        accounts_created += 1
+        seen_emails.add(email)
+        if matric_no:
+            seen_matrics.add(matric_no.lower())
+
+        reason = "No email on file — this is a generated placeholder address."
+        if has_real_email:
+            try:
+                send_credentials_email(email, full_name, matric_no or None, temp_password)
+            except Exception as exc:
+                reason = f"Email delivery failed: {exc}"
+            else:
+                emails_sent += 1
+                try:
+                    db.table("srms_profiles").update({
+                        "credentials_email_sent": True,
+                        "credentials_sent_at": datetime.now(timezone.utc).isoformat(),
+                    }).eq("id", new_user_id).execute()
+                except Exception as exc:
+                    errors.append(f"Row {number}: emailed {label}, but could not record it: {exc}")
+                continue
+
+        manual_handoff.append(ManualHandoffRecord(
+            matric_no=matric_no or None,
+            full_name=full_name,
+            email=email,
+            temporary_password=temp_password,
+            reason=reason,
+        ))
+
+    _write_audit_log(
+        action="STUDENT_ROSTER_UPLOADED" if role == "student" else "LECTURERS_BULK_UPLOADED",
+        performed_by=user["id"],
+        target_id="MULTIPLE",
+        new_value={
+            "accounts_created": accounts_created,
+            "already_existed": already_existed,
+            "emails_sent": emails_sent,
+            "manual_handoff_count": len(manual_handoff),
+        },
+    )
+
+    return RosterUploadResponse(
+        total=len(rows),
+        accounts_created=accounts_created,
+        already_existed=already_existed,
+        emails_sent=emails_sent,
+        manual_handoff=manual_handoff,
+        errors=errors,
+    )
+
+
 @router.post(
     "/students/roster/upload",
     response_model=RosterUploadResponse,
@@ -252,111 +397,22 @@ async def upload_student_roster(
     user: dict[str, Any] = Depends(_admin_guard),
     db: Client = Depends(get_db),
 ) -> RosterUploadResponse:
-    contents = await file.read()
+    rows = await _read_people(file, "students", {"matric_no", "full_name"})
+    return _bulk_create_accounts(rows, "student", user, db)
 
-    try:
-        raw_rows = parse_tabular_file(
-            file.filename, contents, required_columns={"matric_no", "full_name"}
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
-    accounts_created = 0
-    emails_sent = 0
-    errors: list[str] = []
-    manual_handoff: list[ManualHandoffRecord] = []
-
-    for row in raw_rows:
-        matric_no = str(row.get("matric_no", "")).strip()
-        full_name = str(row.get("full_name", "")).strip()
-        email = str(row.get("email", "")).strip()
-
-        if not matric_no or not full_name:
-            errors.append(f"Skipped row with missing matric_no/full_name: {row}")
-            continue
-
-        has_real_email = bool(email)
-        if not has_real_email:
-            email = _placeholder_email(matric_no)
-
-        temp_password = secrets.token_urlsafe(9)
-
-        try:
-            auth_response = supabase_admin.auth.admin.create_user({
-                "email": email,
-                "password": temp_password,
-                "email_confirm": True,
-                "app_metadata": {"role": "student"},
-                "user_metadata": {"full_name": full_name},
-            })
-        except Exception as exc:
-            errors.append(f"Failed to create account for {matric_no}: {exc}")
-            continue
-
-        new_user_id = auth_response.user.id
-
-        try:
-            db.table("srms_profiles").upsert({
-                "id": new_user_id,
-                "email": email,
-                "full_name": full_name,
-                "role": "student",
-                "department": row.get("department") or None,
-                "matric_no": matric_no,
-                "level": row.get("level") or None,
-                "is_active": True,
-                "credentials_email_sent": False,
-            }).execute()
-        except Exception as exc:
-            errors.append(f"Account created but profile upsert failed for {matric_no}: {exc}")
-            continue
-
-        accounts_created += 1
-
-        if not has_real_email:
-            manual_handoff.append(ManualHandoffRecord(
-                matric_no=matric_no,
-                full_name=full_name,
-                email=email,
-                temporary_password=temp_password,
-                reason="No email on file — this is a generated placeholder address.",
-            ))
-            continue
-
-        try:
-            send_credentials_email(email, full_name, matric_no, temp_password)
-            db.table("srms_profiles").update({
-                "credentials_email_sent": True,
-                "credentials_sent_at": datetime.now(timezone.utc).isoformat(),
-            }).eq("id", new_user_id).execute()
-            emails_sent += 1
-        except Exception as exc:
-            manual_handoff.append(ManualHandoffRecord(
-                matric_no=matric_no,
-                full_name=full_name,
-                email=email,
-                temporary_password=temp_password,
-                reason=f"Email delivery failed: {exc}",
-            ))
-
-    _write_audit_log(
-        action="STUDENT_ROSTER_UPLOADED",
-        performed_by=user["id"],
-        target_id="MULTIPLE",
-        new_value={
-            "accounts_created": accounts_created,
-            "emails_sent": emails_sent,
-            "manual_handoff_count": len(manual_handoff),
-        },
-    )
-
-    return RosterUploadResponse(
-        total=len(raw_rows),
-        accounts_created=accounts_created,
-        emails_sent=emails_sent,
-        manual_handoff=manual_handoff,
-        errors=errors,
-    )
+@router.post(
+    "/lecturers/bulk-upload",
+    response_model=RosterUploadResponse,
+    summary="Bulk-upload lecturers (CSV, Excel, PDF, or Word) — creates accounts immediately.",
+)
+async def bulk_upload_lecturers(
+    file: UploadFile = File(...),
+    user: dict[str, Any] = Depends(_admin_guard),
+    db: Client = Depends(get_db),
+) -> RosterUploadResponse:
+    rows = await _read_people(file, "lecturers", {"full_name", "email"})
+    return _bulk_create_accounts(rows, "lecturer", user, db)
 
 
 @router.get(
@@ -415,7 +471,7 @@ async def reset_student_password(
     if not profile:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Student '{user_id_str}' not found.")
 
-    temp_password = secrets.token_urlsafe(9)
+    temp_password = _temporary_password()
 
     try:
         supabase_admin.auth.admin.update_user_by_id(user_id_str, {"password": temp_password})
@@ -566,13 +622,14 @@ async def assign_lecturer(
     summary="Bulk-upload a course catalog with lecturer assignment (CSV, Excel, PDF, or Word).",
 )
 async def bulk_upload_courses(
-    session: str,
-    semester: str,
+    session: str | None = None,
+    semester: str | None = None,
     file: UploadFile = File(...),
     user: dict[str, Any] = Depends(_admin_guard),
     db: Client = Depends(get_db),
 ) -> CourseBulkUploadResponse:
-    if semester not in ("First", "Second"):
+    # `session` and `semester` apply to every row that has no such column of its own.
+    if semester and semester not in ("First", "Second"):
         raise HTTPException(status_code=400, detail="semester must be 'First' or 'Second'.")
 
     contents = await file.read()
@@ -582,6 +639,7 @@ async def bulk_upload_courses(
             file.filename,
             contents,
             required_columns={"course_code", "course_title", "unit_load", "lecturer_name"},
+            sheet="courses",
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -614,7 +672,17 @@ async def bulk_upload_courses(
     for row in raw_rows:
         course_code = str(row.get("course_code", "")).strip().upper().replace(" ", "")
         course_title = str(row.get("course_title", "")).strip()
-        lecturer_name = str(row.get("lecturer_name", "")).strip()
+        lecturer_name = cell_text(row.get("lecturer_name"))
+        row_session = cell_text(row.get("session")) or (session or "")
+        row_semester = cell_text(row.get("semester")).capitalize() or (semester or "")
+
+        if not row_session or row_semester not in ("First", "Second"):
+            unmatched.append(UnmatchedLecturer(
+                course_code=course_code or "UNKNOWN",
+                lecturer_name=lecturer_name,
+                reason="Missing session, or semester is not First or Second.",
+            ))
+            continue
 
         try:
             unit_load = int(float(row.get("unit_load", 0)))
@@ -638,8 +706,8 @@ async def bulk_upload_courses(
             "course_code": course_code,
             "course_title": course_title,
             "unit_load": unit_load,
-            "department": row.get("department") or None,
-            "level": row.get("level") or None,
+            "department": cell_text(row.get("department")) or None,
+            "level": cell_text(row.get("level")) or None,
         }
 
         try:
@@ -676,8 +744,8 @@ async def bulk_upload_courses(
                 {
                     "lecturer_id": matches[0],
                     "course_id": course_id,
-                    "session": session,
-                    "semester": semester,
+                    "session": row_session,
+                    "semester": row_semester,
                 },
                 on_conflict="lecturer_id,course_id,session,semester",
             ).execute()

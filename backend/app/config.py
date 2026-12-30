@@ -13,7 +13,9 @@ class Settings(BaseSettings):
     # use it to serve a user's own request.
     SUPABASE_SERVICE_ROLE_KEY: str
 
-    SUPABASE_JWT_SECRET: str
+    # Legacy HS256 signing secret. Blank means HS256 tokens are refused and only
+    # the project's asymmetric JWKS keys are trusted.
+    SUPABASE_JWT_SECRET: str = ""
     SENDGRID_API_KEY: str = ""
     SENDGRID_FROM_EMAIL: str = ""
 
@@ -46,6 +48,9 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=True,
+        # Treat `KEY=` as unset, so blank optional values copied from
+        # .env.example (e.g. BLOCKCHAIN_CHAIN_ID) don't fail validation.
+        env_ignore_empty=True,
     )
 
 

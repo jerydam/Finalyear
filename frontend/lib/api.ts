@@ -225,7 +225,8 @@ export interface CourseBulkUploadResponse {
 }
 
 export interface ManualHandoffRecord {
-  matric_no: string
+  /** Null for lecturers. */
+  matric_no: string | null
   full_name: string
   email: string
   temporary_password: string
@@ -235,6 +236,8 @@ export interface ManualHandoffRecord {
 export interface RosterUploadResponse {
   total: number
   accounts_created: number
+  /** Rows skipped because the email or matric number already has an account. */
+  already_existed: number
   emails_sent: number
   manual_handoff: ManualHandoffRecord[]
   errors: string[]

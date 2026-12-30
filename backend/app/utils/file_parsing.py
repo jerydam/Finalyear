@@ -18,7 +18,25 @@ import pdfplumber
 from docx import Document
 
 
-def parse_tabular_file(filename: str, contents: bytes, required_columns: set[str]) -> list[dict]:
+def cell_text(value: object) -> str:
+    """A cell as clean text. Excel stores 100 as 100.0 when a column has blanks."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return str(value).strip()
+
+
+def _read_excel(contents: bytes, sheet: str | None) -> pd.DataFrame:
+    """Read the sheet called `sheet` (any case), or the first one if absent."""
+    with pd.ExcelFile(io.BytesIO(contents)) as book:
+        names = {str(n).strip().lower(): n for n in book.sheet_names}
+        return book.parse(names.get((sheet or "").lower(), book.sheet_names[0]))
+
+
+def parse_tabular_file(
+    filename: str, contents: bytes, required_columns: set[str], sheet: str | None = None
+) -> list[dict]:
     """
     Parse `contents` (from a file named `filename`) into a list of row dicts.
 
@@ -27,6 +45,8 @@ def parse_tabular_file(filename: str, contents: bytes, required_columns: set[str
         contents: Raw file bytes.
         required_columns: Column names (lowercase) that must be present;
             raises ValueError naming exactly what's missing otherwise.
+        sheet: For Excel workbooks, the sheet to read if the workbook has one
+            by that name. Lets one workbook hold lecturers, students and courses.
 
     Returns:
         List of dicts, one per data row, keyed by lowercased column header.
@@ -38,7 +58,7 @@ def parse_tabular_file(filename: str, contents: bytes, required_columns: set[str
         if name.endswith((".csv", ".txt")):
             df = pd.read_csv(io.BytesIO(contents), sep=None, engine="python")
         else:
-            df = pd.read_excel(io.BytesIO(contents))
+            df = _read_excel(contents, sheet)
 
         df.columns = df.columns.str.strip().str.lower()
         df = df.fillna("")  # blank cells come back as NaN, not "" — normalize before use
