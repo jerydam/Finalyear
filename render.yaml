@@ -1,0 +1,41 @@
+# Render Blueprint for the API. The website is deployed separately on Vercel.
+# Values marked `sync: false` are asked for in the Render dashboard and are
+# never stored in this repository.
+services:
+  - type: web
+    name: resultchain-api
+    runtime: python
+    plan: free
+    region: frankfurt # closest to the Supabase project in eu-west-1
+    branch: main
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION # the pinned pydantic does not build on 3.13+
+        value: 3.12.8
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: CORS_ALLOW_ORIGINS # the Vercel address, without a trailing slash
+        sync: false
+      - key: SENDGRID_API_KEY
+        sync: false
+      - key: SENDGRID_FROM_EMAIL
+        sync: false
+      - key: BLOCKCHAIN_RPC_URL
+        value: https://forno.celo-sepolia.celo-testnet.org
+      - key: BLOCKCHAIN_CHAIN_ID
+        value: "11142220"
+      - key: BLOCKCHAIN_NETWORK_NAME
+        value: Celo Sepolia
+      - key: BLOCKCHAIN_EXPLORER_URL
+        value: https://celo-sepolia.blockscout.com
+      - key: RESULT_ANCHOR_CONTRACT_ADDRESS
+        value: "0x54D6649600913a522C3ECE5C949620450b274782"
+      - key: BLOCKCHAIN_PRIVATE_KEY
+        sync: false
