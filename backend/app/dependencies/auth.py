@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Any
 import httpx
 from fastapi import Depends, HTTPException, status
@@ -6,7 +7,7 @@ from jose import JWTError, jwt
 from supabase import Client
 
 from app.config import settings
-from app.database import get_user_client
+from app.database import get_user_client, supabase_admin
 
 _bearer_scheme = HTTPBearer(auto_error=True)
 
@@ -29,6 +30,49 @@ def _get_jwk_for_kid(kid: str) -> dict[str, Any] | None:
     if not _jwks_cache or kid not in {k.get("kid") for k in _jwks_cache.get("keys", [])}:
         _jwks_cache = _fetch_jwks()
     return next((k for k in _jwks_cache.get("keys", []) if k.get("kid") == kid), None)
+
+
+# Sessions this process has already recorded, so only the first request of each
+# one costs a write. A unique index stops other processes recording it twice.
+_recorded_sessions: set[str] = set()
+
+
+def _record_sign_in(payload: dict[str, Any], role: str | None) -> None:
+    """
+    Log a sign-in the first time its session reaches the API.
+
+    People sign in with Supabase directly, so this API never sees the password
+    step. Every token names its session and when it was opened, though, which
+    records a sign-in without trusting the browser to report it.
+    """
+    session_id = payload.get("session_id")
+    if not session_id or session_id in _recorded_sessions:
+        return
+    if role not in ("student", "lecturer", "admin"):
+        return  # an account from another app sharing this Supabase project
+
+    opened = [m["timestamp"] for m in payload.get("amr") or [] if isinstance(m, dict) and m.get("timestamp")]
+    signed_in_at = max(opened, default=payload.get("iat"))
+    entry = {
+        "action": "USER_SIGNED_IN",
+        "performed_by": payload.get("sub"),
+        "target_id": session_id,
+        "new_value": {"email": payload.get("email"), "role": role},
+    }
+    if signed_in_at:
+        entry["timestamp"] = datetime.fromtimestamp(signed_in_at, timezone.utc).isoformat()
+
+    try:
+        supabase_admin.table("audit_logs").insert(entry).execute()
+    except Exception as exc:
+        if getattr(exc, "code", None) != "23505":  # 23505: already recorded
+            # Not remembered, so the session's next request tries again.
+            print(f"[AUDIT ERROR] Failed to record sign-in {session_id}: {exc}")
+            return
+
+    if len(_recorded_sessions) > 10_000:
+        _recorded_sessions.clear()
+    _recorded_sessions.add(session_id)
 
 
 async def get_current_user(
@@ -90,6 +134,8 @@ async def get_current_user(
     # would let anyone promote themselves to admin.
     app_meta: dict = payload.get("app_metadata") or {}
     role: str | None = app_meta.get("role")
+
+    _record_sign_in(payload, role)
 
     return {
         "id": payload.get("sub"),

@@ -269,6 +269,26 @@ export interface PendingResultGroup {
   session: string
   semester: string
   submitted_count: number
+  /** Results sent back and not yet resubmitted. Above zero, the batch cannot be approved. */
+  returned_count: number
+  return_reason: string | null
+}
+
+export interface RejectResultsResponse {
+  message: string
+  record_count: number
+}
+
+/** A batch an admin sent back to the lecturer. */
+export interface ReturnedBatchRecord {
+  course_id: string
+  course_code: string
+  course_title: string
+  session: string
+  semester: string
+  returned_count: number
+  reason: string
+  returned_at: string | null
 }
 
 export interface HashAnchorResponse {
@@ -324,6 +344,9 @@ export interface ResultRecord {
   course_code: string
   course_title: string
   unit_load: number
+  /** Null for results recorded as a total only. */
+  ca_score: number | null
+  exam_score: number | null
   score: number
   letter_grade: string
   grade_point: number
@@ -353,10 +376,14 @@ export interface CourseRosterEntry {
   full_name: string
   is_registered: boolean
   result_id: string | null
+  /** Null while `score` is set for results recorded as a total only. */
+  ca_score: number | null
+  exam_score: number | null
   score: number | null
   letter_grade: string | null
   registration_status: string | null
   approval_status: string | null
+  return_reason: string | null
 }
 
 export interface GradeEntryResponse {
@@ -368,7 +395,6 @@ export interface GradeEntryResponse {
   new_score: number
   new_grade: string
   registration_status: string
-  audit_logged: boolean
 }
 
 export interface BatchUploadResponse {

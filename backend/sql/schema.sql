@@ -8,6 +8,9 @@
 -- (Supabase JWTs expose this as `app_metadata.role`). All RLS policies below
 -- read the role straight from the JWT via `auth.jwt()` rather than querying
 -- `srms_profiles`, to avoid recursive-policy issues and an extra round trip.
+--
+-- After this file, run the add_*.sql files. add_result_security.sql adds the
+-- CA/exam columns, returned batches and the locked, automatic audit log.
 -- ============================================================================
 
 create extension if not exists pgcrypto;

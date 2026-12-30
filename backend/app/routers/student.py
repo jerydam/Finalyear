@@ -54,7 +54,7 @@ def _fetch_published_results(db: Client, student_id: str) -> list[dict]:
         response = (
             db.table("results")
             .select(
-                "result_id, score, letter_grade, session, semester, "
+                "result_id, ca_score, exam_score, score, letter_grade, session, semester, "
                 "courses(course_code, course_title, unit_load)"
             )
             .eq("student_id", student_id)
@@ -81,6 +81,8 @@ def _fetch_published_results(db: Client, student_id: str) -> list[dict]:
                 "course_code": course.get("course_code", "N/A"),
                 "course_title": course.get("course_title", "N/A"),
                 "unit_load": int(course.get("unit_load", 0)),
+                "ca_score": row.get("ca_score"),
+                "exam_score": row.get("exam_score"),
                 "score": float(row["score"]),
                 "letter_grade": row["letter_grade"],
                 "grade_point": GRADE_POINT_MAP.get(row["letter_grade"], 0),
@@ -143,6 +145,8 @@ async def get_student_results(
                         course_code=r["course_code"],
                         course_title=r["course_title"],
                         unit_load=r["unit_load"],
+                        ca_score=r["ca_score"],
+                        exam_score=r["exam_score"],
                         score=r["score"],
                         letter_grade=r["letter_grade"],
                         grade_point=r["grade_point"],

@@ -37,7 +37,7 @@ export default function AdminDashboard() {
           api.get<AuditLogRecord[]>('/api/admin/audit-logs').catch(() => null),
         ])
         setUsers(usersData)
-        setPending(pendingData)
+        setPending(pendingData.filter(p => p.returned_count === 0))
         setLogs(logData)
       } catch (err: unknown) {
         const message = errorMessage(err, 'Failed to load dashboard')

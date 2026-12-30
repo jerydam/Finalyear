@@ -4,8 +4,9 @@ import { useState, useEffect, useCallback } from 'react'
 import { use } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { ArrowLeft, Save, Loader2, AlertCircle, CheckCircle2, Users, Search, Upload } from 'lucide-react'
+import { ArrowLeft, Save, Loader2, AlertCircle, CheckCircle2, Users, Search, Upload, Undo2, Send } from 'lucide-react'
 import { toast } from 'sonner'
+import { StatusPill } from '@/components/status-pill'
 import { gradeTone } from '@/components/academic/grade-mark'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,6 +18,7 @@ import {
   type CourseRosterEntry,
   type GradeEntryResponse,
 } from '@/lib/api'
+import { CA_MAX, EXAM_MAX } from '@/lib/academics'
 import { cn } from '@/lib/utils'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -30,18 +32,43 @@ function computeLetterGrade(score: number | null): string {
   return 'F'
 }
 
+// What is typed in the two boxes. Kept as text so "27." survives while typing.
+interface Marks {
+  ca: string
+  exam: string
+}
+
+const NO_MARKS: Marks = { ca: '', exam: '' }
+
+function marksOf(student: CourseRosterEntry): Marks {
+  return { ca: String(student.ca_score ?? ''), exam: String(student.exam_score ?? '') }
+}
+
+function isComplete(marks: Marks): boolean {
+  return marks.ca !== '' && marks.exam !== ''
+}
+
+function isEdited(student: CourseRosterEntry, marks: Marks): boolean {
+  const saved = marksOf(student)
+  const same = (a: string, b: string) => a === b || (a !== '' && b !== '' && Number(a) === Number(b))
+  return !same(marks.ca, saved.ca) || !same(marks.exam, saved.exam)
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 interface PageProps {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ session?: string; semester?: string }>
 }
 
-export default function GradingTerminal({ params }: PageProps) {
+export default function GradingTerminal({ params, searchParams }: PageProps) {
   const resolvedParams = use(params)
   const courseId = resolvedParams.id
+  // Set by the dashboard's link to a returned batch, which opens on its term.
+  const linked = use(searchParams)
 
   const [course, setCourse] = useState<CourseRecord | null>(null)
   const [students, setStudents] = useState<CourseRosterEntry[]>([])
-  const [scores, setScores] = useState<Record<string, string>>({})
+  const [marks, setMarks] = useState<Record<string, Marks>>({})
   const [loading, setLoading] = useState(true)
   const [isLoadingRoster, setIsLoadingRoster] = useState(false)
   const [rosterLoaded, setRosterLoaded] = useState(false)
@@ -49,16 +76,17 @@ export default function GradingTerminal({ params }: PageProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [focusedRow, setFocusedRow] = useState<string | null>(null)
   const [isUploadingFile, setIsUploadingFile] = useState(false)
+  const [uploadErrors, setUploadErrors] = useState<string[]>([])
+  const [isResubmitting, setIsResubmitting] = useState(false)
 
   // Session/semester scope the whole page: a course is graded per term, so the
   // roster, every save, and the bulk upload all key off the same selection.
-  const [termSession, setTermSession] = useState('')
-  const [termSemester, setTermSemester] = useState<'First' | 'Second'>('First')
+  const [termSession, setTermSession] = useState(linked.session ?? '')
+  const [termSemester, setTermSemester] = useState<'First' | 'Second'>(linked.semester === 'Second' ? 'Second' : 'First')
 
-  const hasChanges = Object.entries(scores).some(([studentId, value]) => {
-    const original = students.find(s => s.student_id === studentId)?.score
-    return value !== '' && parseInt(value) !== original
-  })
+  const edited = students.filter(s => isEdited(s, marks[s.student_id] ?? NO_MARKS))
+  const hasChanges = edited.length > 0
+  const returned = students.filter(s => s.approval_status === 'RETURNED')
 
   // ── Course metadata (term-independent) ──
   useEffect(() => {
@@ -90,9 +118,7 @@ export default function GradingTerminal({ params }: PageProps) {
         { params: { session: termSession.trim(), semester: termSemester } }
       )
       setStudents(roster)
-      setScores(
-        Object.fromEntries(roster.map(s => [s.student_id, s.score === null ? '' : String(s.score)]))
-      )
+      setMarks(Object.fromEntries(roster.map(s => [s.student_id, marksOf(s)])))
       setRosterLoaded(true)
     } catch (err: unknown) {
       toast.error(errorMessage(err, 'Failed to load roster'))
@@ -101,26 +127,29 @@ export default function GradingTerminal({ params }: PageProps) {
     }
   }, [courseId, termSession, termSemester])
 
-  const handleScoreChange = (studentId: string, value: string) => {
-    if (value !== '' && !/^\d+$/.test(value)) return
-    const num = parseInt(value)
-    if (!isNaN(num) && (num < 0 || num > 100)) return
-    setScores(prev => ({ ...prev, [studentId]: value }))
+  useEffect(() => {
+    if (linked.session) loadRoster()
+    // Once, for the linked term; after that the lecturer chooses when to load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const handleMarkChange = (studentId: string, part: keyof Marks, value: string) => {
+    if (!/^(\d+(\.\d{0,2})?)?$/.test(value)) return
+    if (Number(value) > (part === 'ca' ? CA_MAX : EXAM_MAX)) return
+    setMarks(prev => ({ ...prev, [studentId]: { ...(prev[studentId] ?? NO_MARKS), [part]: value } }))
   }
 
   const saveOne = async (studentId: string) => {
-    const scoreStr = scores[studentId]
-    if (!scoreStr) throw new Error('No score entered')
-
-    const score = parseInt(scoreStr)
-    if (isNaN(score) || score < 0 || score > 100) throw new Error('Score must be 0–100')
+    const entry = marks[studentId] ?? NO_MARKS
+    if (!isComplete(entry)) throw new Error('Enter both the CA and the exam score')
 
     await api.put<GradeEntryResponse>('/api/lecturer/results/entry', {
       student_id: studentId,
       course_id: courseId,
       session: termSession.trim(),
       semester: termSemester,
-      score,
+      ca_score: Number(entry.ca),
+      exam_score: Number(entry.exam),
     })
   }
 
@@ -138,17 +167,17 @@ export default function GradingTerminal({ params }: PageProps) {
   }
 
   const handleBulkSave = async () => {
-    const changed = students
-      .filter(s => {
-        const value = scores[s.student_id]
-        return value !== undefined && value !== '' && parseInt(value) !== s.score
-      })
-      .map(s => s.student_id)
-
-    if (changed.length === 0) {
-      toast.info('No changes to save')
+    const incomplete = edited.filter(s => !isComplete(marks[s.student_id] ?? NO_MARKS))
+    if (incomplete.length > 0) {
+      // Saving reloads the table, which would wipe a half-entered row.
+      toast.error(
+        `Enter both the CA and the exam score for ${incomplete[0].full_name}` +
+          (incomplete.length > 1 ? ` and ${incomplete.length - 1} more` : '')
+      )
       return
     }
+
+    const changed = edited.map(s => s.student_id)
 
     setIsSaving(true)
     try {
@@ -185,6 +214,7 @@ export default function GradingTerminal({ params }: PageProps) {
     }
 
     setIsUploadingFile(true)
+    setUploadErrors([])
     try {
       const result = await api.upload<BatchUploadResponse>(
         '/api/lecturer/results/upload-universal',
@@ -192,9 +222,7 @@ export default function GradingTerminal({ params }: PageProps) {
         { params: { session: termSession.trim(), semester: termSemester } }
       )
       toast.success(`Uploaded: ${result.mapped_count} mapped, ${result.pending_vault_count} pending`)
-      if (result.errors?.length) {
-        toast.error(result.errors[0], { duration: 8000 })
-      }
+      setUploadErrors(result.errors)
       await loadRoster()
     } catch (err: unknown) {
       toast.error(errorMessage(err, 'Upload failed'))
@@ -204,12 +232,33 @@ export default function GradingTerminal({ params }: PageProps) {
     }
   }
 
+  const handleResubmit = async () => {
+    if (hasChanges) {
+      toast.error('Save your changes before resubmitting')
+      return
+    }
+    setIsResubmitting(true)
+    try {
+      await api.post('/api/lecturer/results/resubmit', {
+        course_id: courseId,
+        session: termSession.trim(),
+        semester: termSemester,
+      })
+      toast.success('Sent back to the admin for approval')
+      await loadRoster()
+    } catch (err: unknown) {
+      toast.error(errorMessage(err, 'Failed to resubmit'))
+    } finally {
+      setIsResubmitting(false)
+    }
+  }
+
   const filteredStudents = students.filter(s =>
     s.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     (s.matric_no ?? '').toLowerCase().includes(searchQuery.toLowerCase())
   )
 
-  const gradedCount = students.filter(s => (scores[s.student_id] ?? '') !== '').length
+  const gradedCount = students.filter(s => s.score !== null).length
   const unregisteredCount = students.filter(s => !s.is_registered).length
 
   if (loading) {
@@ -366,11 +415,42 @@ export default function GradingTerminal({ params }: PageProps) {
           <div>
             <p className="text-sm font-medium text-foreground">Bulk Grade Upload</p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Upload a CSV, Excel, PDF, Word, or TXT file with columns: <code className="font-mono text-foreground">matric_no</code>, <code className="font-mono text-foreground">course_code</code>, <code className="font-mono text-foreground">score</code>. Submitted grades await admin approval before students can see them.
+              Upload a CSV, Excel, PDF, Word, or TXT file with columns: <code className="font-mono text-foreground">matric_no</code>, <code className="font-mono text-foreground">course_code</code>, <code className="font-mono text-foreground">ca_score</code> (out of {CA_MAX}), <code className="font-mono text-foreground">exam_score</code> (out of {EXAM_MAX}). The total and grade are worked out for you. Submitted grades await admin approval before students can see them.
             </p>
           </div>
         </div>
       </motion.div>
+
+      {uploadErrors.length > 0 && (
+        <div role="alert" className="panel rounded-xl p-5 text-sm">
+          <p className="font-semibold">
+            {uploadErrors.length} problem{uploadErrors.length === 1 ? '' : 's'} in the uploaded file. The other rows were saved.
+          </p>
+          <ul className="mt-2 max-h-48 list-disc space-y-1 overflow-y-auto pl-5 text-muted-foreground">
+            {uploadErrors.map((message, i) => <li key={i}>{message}</li>)}
+          </ul>
+        </div>
+      )}
+
+      {/* ── Sent back by an admin ── */}
+      {returned.length > 0 && (
+        <div className="panel flex flex-wrap items-center justify-between gap-4 rounded-xl border-gold/40 p-5">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <Undo2 className="mt-0.5 size-5 shrink-0 text-gold" />
+            <div className="min-w-0">
+              <p className="font-semibold">An admin sent these results back</p>
+              <p className="mt-1 break-words text-sm">{returned[0].return_reason}</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Correct and save the marks that are wrong, then resubmit the rest of the class.
+              </p>
+            </div>
+          </div>
+          <Button onClick={handleResubmit} disabled={isResubmitting}>
+            {isResubmitting ? <Loader2 className="animate-spin" /> : <Send />}
+            Resubmit for approval
+          </Button>
+        </div>
+      )}
 
       {/* ── Unregistered-grade warning ── */}
       {unregisteredCount > 0 && (
@@ -421,18 +501,23 @@ export default function GradingTerminal({ params }: PageProps) {
                   <th className="text-left py-4 px-6 text-xs font-semibold text-muted-foreground w-10">#</th>
                   <th className="text-left py-4 px-4 text-xs font-semibold text-muted-foreground">Matric No.</th>
                   <th className="text-left py-4 px-4 text-xs font-semibold text-muted-foreground">Student Name</th>
-                  <th className="text-center py-4 px-4 text-xs font-semibold text-muted-foreground w-36">Score (0–100)</th>
+                  <th className="text-center py-4 px-4 text-xs font-semibold text-muted-foreground w-28">CA (/{CA_MAX})</th>
+                  <th className="text-center py-4 px-4 text-xs font-semibold text-muted-foreground w-28">Exam (/{EXAM_MAX})</th>
+                  <th className="text-center py-4 px-4 text-xs font-semibold text-muted-foreground w-24">Total</th>
                   <th className="text-center py-4 px-4 text-xs font-semibold text-muted-foreground w-24">Grade</th>
                   <th className="text-center py-4 px-6 text-xs font-semibold text-muted-foreground w-24">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredStudents.map((student, i) => {
-                  const scoreStr = scores[student.student_id] ?? ''
-                  const previewScore = scoreStr === '' ? null : parseInt(scoreStr)
-                  const grade = computeLetterGrade(previewScore)
-                  const isValid = scoreStr === '' || (!isNaN(parseInt(scoreStr)) && parseInt(scoreStr) >= 0 && parseInt(scoreStr) <= 100)
-                  const isDirty = scoreStr !== '' && parseInt(scoreStr) !== student.score
+                  const entry = marks[student.student_id] ?? NO_MARKS
+                  const isDirty = isEdited(student, entry)
+                  // Rounded so 0.1 + 0.2 reads as 0.3, matching the server.
+                  const total = isDirty
+                    ? isComplete(entry) ? Math.round((Number(entry.ca) + Number(entry.exam)) * 100) / 100 : null
+                    : student.score
+                  const grade = computeLetterGrade(total)
+                  const locked = student.approval_status === 'PUBLISHED' || student.approval_status === 'APPROVED'
 
                   return (
                     <motion.tr
@@ -459,28 +544,29 @@ export default function GradingTerminal({ params }: PageProps) {
                           </span>
                         )}
                         {student.approval_status === 'PUBLISHED' && (
-                          <span className="ml-2 px-2 py-0.5 rounded-md bg-gold/10 text-gold text-[10px] font-medium uppercase tracking-wide">
-                            Published
-                          </span>
+                          <span className="ml-2"><StatusPill tone="good">Published</StatusPill></span>
+                        )}
+                        {student.approval_status === 'RETURNED' && (
+                          <span className="ml-2"><StatusPill tone="bad">Sent back</StatusPill></span>
                         )}
                       </td>
-                      <td className="py-4 px-4">
-                        <div className="flex justify-center">
+                      {(['ca', 'exam'] as const).map(part => (
+                        <td key={part} className="py-4 px-4">
                           <Input
                             type="text"
-                            inputMode="numeric"
-                            value={scoreStr}
-                            onChange={e => handleScoreChange(student.student_id, e.target.value)}
+                            inputMode="decimal"
+                            aria-label={`${part === 'ca' ? 'CA' : 'Exam'} score for ${student.full_name}`}
+                            value={entry[part]}
+                            disabled={locked}
+                            onChange={e => handleMarkChange(student.student_id, part, e.target.value)}
                             onFocus={() => setFocusedRow(student.student_id)}
                             onBlur={() => setFocusedRow(null)}
                             placeholder="—"
-                            className={cn(
-                              'w-20 h-10 text-center font-mono bg-card text-sm',
-                              !isValid && 'border-destructive focus-visible:ring-destructive'
-                            )}
+                            className="mx-auto w-20 text-center font-mono text-sm"
                           />
-                        </div>
-                      </td>
+                        </td>
+                      ))}
+                      <td className="py-4 px-4 text-center font-semibold tabular-nums">{total ?? '—'}</td>
                       <td className="py-4 px-4 text-center">
                         <span className={cn(
                           'inline-flex items-center justify-center w-10 h-10 rounded-xl text-sm font-bold',
@@ -490,7 +576,7 @@ export default function GradingTerminal({ params }: PageProps) {
                         </span>
                       </td>
                       <td className="py-4 px-6 text-center">
-                        {isDirty && isValid && (
+                        {isDirty && isComplete(entry) && (
                           <button
                             onClick={() => handleSave(student.student_id)}
                             disabled={isSaving}

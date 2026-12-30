@@ -9,6 +9,15 @@ import type { ResultRecord, SemesterResult } from '@/lib/api'
 
 export const MAX_GPA = 5
 
+/** Marks available for each part of a score. The database enforces them too. */
+export const CA_MAX = 40
+export const EXAM_MAX = 60
+
+/** A mark as it is written on paper: 28, 27.5, or a dash when not recorded. */
+export function formatMark(mark: number | null): string {
+  return mark === null ? '—' : String(mark)
+}
+
 export const GRADE_SCALE = [
   { grade: 'A', range: '70–100', points: 5 },
   { grade: 'B', range: '60–69', points: 4 },

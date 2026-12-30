@@ -16,7 +16,8 @@ narrow and each one is commented at the call site:
   * Supabase Auth admin API (creating accounts, resetting passwords, banning) —
     operates on auth.users, which RLS does not mediate.
   * `audit_logs` inserts — deliberately has no INSERT policy, so the trail
-    cannot be forged or suppressed through the API by any role.
+    cannot be forged through the API by any role. Even this client cannot
+    change or delete an entry (sql/add_result_security.sql).
   * `transcript_anchors` inserts, and reads for the public /verify endpoint,
     where the caller is unauthenticated and has no JWT to evaluate.
   * Registration reconciliation, where the system promotes a grade the student

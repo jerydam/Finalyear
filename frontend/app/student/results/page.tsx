@@ -5,16 +5,16 @@ import { BookOpen, ChevronDown, Download } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { api, errorMessage, type SemesterResult, type StudentResultsResponse } from '@/lib/api'
-import { GRADE_SCALE, classify, isPass } from '@/lib/academics'
+import { CA_MAX, EXAM_MAX, GRADE_SCALE, classify, formatMark, isPass } from '@/lib/academics'
 import { GradeMark } from '@/components/academic/grade-mark'
 import { PageError, PageLoading } from '@/components/academic/page-state'
 
 function downloadCsv(semesters: SemesterResult[]) {
   const quote = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`
   const rows = [
-    ['Session', 'Semester', 'Course code', 'Course title', 'Units', 'Score', 'Grade', 'Grade points'],
+    ['Session', 'Semester', 'Course code', 'Course title', 'Units', 'CA', 'Exam', 'Total', 'Grade', 'Grade points'],
     ...semesters.flatMap(s =>
-      s.results.map(r => [s.session, s.semester, r.course_code, r.course_title, r.unit_load, r.score, r.letter_grade, r.grade_point])
+      s.results.map(r => [s.session, s.semester, r.course_code, r.course_title, r.unit_load, r.ca_score ?? '', r.exam_score ?? '', r.score, r.letter_grade, r.grade_point])
     ),
   ]
   const url = URL.createObjectURL(new Blob([rows.map(r => r.map(quote).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
@@ -45,7 +45,9 @@ function SemesterSection({ semester, defaultOpen }: { semester: SemesterResult; 
             <tr>
               <th className="px-5 py-3 font-semibold sm:px-6">Course</th>
               <th className="px-3 py-3 text-right font-semibold">Units</th>
-              <th className="px-3 py-3 text-right font-semibold">Score</th>
+              <th className="px-3 py-3 text-right font-semibold">CA <span className="font-normal text-muted-foreground">/{CA_MAX}</span></th>
+              <th className="px-3 py-3 text-right font-semibold">Exam <span className="font-normal text-muted-foreground">/{EXAM_MAX}</span></th>
+              <th className="px-3 py-3 text-right font-semibold">Total</th>
               <th className="px-3 py-3 text-center font-semibold">Grade</th>
               <th className="px-3 py-3 text-right font-semibold">Points</th>
               <th className="px-5 py-3 font-semibold sm:px-6">Status</th>
@@ -59,6 +61,8 @@ function SemesterSection({ semester, defaultOpen }: { semester: SemesterResult; 
                   <span className="text-muted-foreground">{r.course_title}</span>
                 </td>
                 <td className="px-3 py-3 text-right tabular-nums">{r.unit_load}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{formatMark(r.ca_score)}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{formatMark(r.exam_score)}</td>
                 <td className="px-3 py-3 text-right font-semibold tabular-nums">{r.score.toFixed(1)}</td>
                 <td className="px-3 py-3 text-center"><GradeMark grade={r.letter_grade} /></td>
                 <td className="px-3 py-3 text-right tabular-nums">{r.grade_point * r.unit_load}</td>

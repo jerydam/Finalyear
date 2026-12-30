@@ -10,11 +10,16 @@ Tables expected in Supabase:
   - courses            (course_id, course_code, course_title, unit_load)
   - lecturer_courses    (lecturer_id, course_id, session, semester)
   - results             (result_id, student_id, course_id, session, semester,
-                         score, letter_grade, registration_status, approval_status)
+                         ca_score, exam_score, score, letter_grade,
+                         registration_status, approval_status, return_reason)
   - audit_logs          (id, action, performed_by, target_id, old_value, new_value, timestamp)
+
+Grade changes are not logged from here. Triggers on `results`
+(sql/add_result_security.sql) write the audit entry in the same transaction as
+the change, so no code path, including a bulk upload, can skip it.
 """
 
-from datetime import datetime, timezone
+import math
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from app.schemas.schemas import (
@@ -24,16 +29,18 @@ from app.schemas.schemas import (
     CourseRosterEntry,
     GradeEntryPayload,
     GradeEntryResponse,
+    ResubmitResponse,
+    ResultApprovalRequest,
+    ReturnedBatchRecord,
     ScoreUpdatePayload,
     ScoreUpdateResponse,
     HashAnchorResponse,
 )
 from supabase import Client
 
-from app.database import supabase_admin
 from app.dependencies.auth import get_db, verify_role
-from app.utils.file_parsing import parse_tabular_file
-from app.utils.grading import compute_letter_grade, GRADE_POINT_MAP
+from app.utils.file_parsing import cell_text, parse_tabular_file
+from app.utils.grading import CA_MAX, EXAM_MAX, compute_letter_grade, total_score
 from app.utils.web3_anchor import generate_result_anchor
 
 router = APIRouter(prefix="/api/lecturer", tags=["Lecturer"])
@@ -114,14 +121,33 @@ def _assert_teaches(
         )
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# GET /api/lecturer/courses
-# ──────────────────────────────────────────────────────────────────────────────
+# Results in these states belong to the admin; a lecturer can no longer edit them.
+LOCKED_STATUSES = ("APPROVED", "PUBLISHED")
+
+_LOCKED_DETAIL = (
+    "This grade has already been approved and published, so it can no "
+    "longer be edited here. Ask an admin to correct it."
+)
+
+
+def _locked_students(db: Client, course_id: str, session: str, semester: str) -> set[str]:
+    """Students whose grade for this course and term is already locked."""
+    response = (
+        db.table("results")
+        .select("student_id")
+        .eq("course_id", course_id)
+        .eq("session", session)
+        .eq("semester", semester)
+        .in_("approval_status", list(LOCKED_STATUSES))
+        .execute()
+    )
+    return {str(row["student_id"]) for row in (response.data or [])}
+
 
 async def execute_merge_engine(db: Client, parsed_grades: list[dict], user: dict):
     """
-    Reconciles uploaded (matric_no, course_code, session, semester, score)
-    rows against real course registrations and inserts `results` rows with
+    Reconciles uploaded (matric_no, course_code, session, semester,
+    ca_score, exam_score) rows against real course registrations and inserts `results` rows with
     `approval_status='SUBMITTED'` — nothing becomes visible to students
     until an admin approves + publishes the batch (see routers/admin.py).
     """
@@ -163,7 +189,10 @@ async def execute_merge_engine(db: Client, parsed_grades: list[dict], user: dict
     )
     rejected_courses: set[str] = set()
 
-    results_to_insert = []
+    # Keyed by the table's natural key: Postgres refuses an upsert that touches
+    # the same row twice, so a student listed twice must be reduced to one row.
+    results_to_insert: dict[tuple[str, str, str, str], dict] = {}
+    locked: dict[tuple[str, str, str], set[str]] = {}
 
     for item in parsed_grades:
         student_id = profile_map.get(item["matric_no"])
@@ -188,6 +217,24 @@ async def execute_merge_engine(db: Client, parsed_grades: list[dict], user: dict
                     )
                 continue
 
+            term = (course_id, item["session"], item["semester"])
+            if term not in locked:
+                locked[term] = _locked_students(db, *term)
+            if student_id in locked[term]:
+                errors.append(
+                    f"{item['matric_no']}: {item['course_code']} is already published, "
+                    "so it was left unchanged."
+                )
+                continue
+
+        key = (student_id, course_id, item["session"], item["semester"])
+        if key in results_to_insert:
+            errors.append(
+                f"{item['matric_no']} is listed more than once for {item['course_code']}; "
+                "the first row was used."
+            )
+            continue
+
         lookup_key = f"{student_id}:{item['course_code']}:{item['session']}:{item['semester']}"
         registration_status = "MAPPED" if lookup_key in registered_lookup else "PENDING_REGISTRATION"
 
@@ -196,34 +243,35 @@ async def execute_merge_engine(db: Client, parsed_grades: list[dict], user: dict
         else:
             pending_count += 1
 
-        results_to_insert.append({
+        score = total_score(item["ca_score"], item["exam_score"])
+        results_to_insert[key] = {
             "student_id": student_id,
             "course_id": course_id,
             "session": item["session"],
             "semester": item["semester"],
-            "score": item["score"],
-            "letter_grade": compute_letter_grade(item["score"]),
+            "ca_score": item["ca_score"],
+            "exam_score": item["exam_score"],
+            "score": score,
+            "letter_grade": compute_letter_grade(score),
             "registration_status": registration_status,
             "approval_status": "SUBMITTED",
+            "approved_by": None,
+            "approved_at": None,
             "submitted_by": user["id"],
-        })
+        }
 
     # 5. Batch Insert
     if results_to_insert:
-        db.table("results").upsert(
-            results_to_insert,
-            on_conflict="student_id,course_id,session,semester",
-        ).execute()
-
-    # 6. Log Audit Event
-    audit_entry = {
-        "action": "BATCH_GRADE_SUBMISSION",
-        "performed_by": user["id"],
-        "target_id": "MULTIPLE",
-        "new_value": {"mapped": mapped_count, "pending": pending_count},
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-    }
-    supabase_admin.table("audit_logs").insert(audit_entry).execute()
+        try:
+            db.table("results").upsert(
+                list(results_to_insert.values()),
+                on_conflict="student_id,course_id,session,semester",
+            ).execute()
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"No grades were saved. Database error: {exc}",
+            )
 
     return {
         "total_processed": len(parsed_grades),
@@ -232,6 +280,18 @@ async def execute_merge_engine(db: Client, parsed_grades: list[dict], user: dict
         "errors": errors
     }
     
+def _mark(value: object, maximum: int, name: str) -> float:
+    """One mark from a spreadsheet cell, or a ValueError a lecturer can act on."""
+    text = cell_text(value)
+    try:
+        mark = float(text)
+    except ValueError:
+        mark = math.nan
+    if not 0 <= mark <= maximum:  # also false for NaN
+        raise ValueError(f"{name} must be a number from 0 to {maximum}, not '{text}'")
+    return round(mark, 2)
+
+
 @router.post(
     "/results/upload-universal",
     summary="Parse grades from any file format (CSV, Excel, PDF, Word, TXT).",
@@ -250,29 +310,41 @@ async def upload_results_universal(
 
     try:
         raw_rows = parse_tabular_file(
-            file.filename, contents, required_columns={"matric_no", "course_code", "score"}
+            file.filename, contents, required_columns={"matric_no", "course_code", "ca_score", "exam_score"}
         )
-        parsed_grades = [
-            {
-                "matric_no": str(row["matric_no"]).strip(),
-                "course_code": str(row["course_code"]).replace(" ", "").upper(),
-                "score": float(row["score"]),
-            }
-            for row in raw_rows
-        ]
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Error parsing {file.filename}: {str(e)}")
 
-    # The uploaded sheet only carries matric_no/course_code/score — the
-    # session/semester apply to the whole batch, so stamp it onto every row.
-    for grade in parsed_grades:
-        grade["session"] = session
-        grade["semester"] = semester
+    # A bad mark is reported by row and skipped, so one typo doesn't discard the
+    # rest of the sheet. The session and semester apply to the whole file.
+    parsed_grades: list[dict] = []
+    row_errors: list[str] = []
+    for number, row in enumerate(raw_rows, start=2):
+        matric_no = cell_text(row.get("matric_no"))
+        course_code = cell_text(row.get("course_code")).replace(" ", "").upper()
+        if not matric_no and not course_code:
+            continue
+        try:
+            ca_score = _mark(row.get("ca_score"), CA_MAX, "ca_score")
+            exam_score = _mark(row.get("exam_score"), EXAM_MAX, "exam_score")
+        except ValueError as exc:
+            row_errors.append(f"Row {number} ({matric_no}): {exc}. This row was skipped.")
+            continue
+        parsed_grades.append({
+            "matric_no": matric_no,
+            "course_code": course_code,
+            "ca_score": ca_score,
+            "exam_score": exam_score,
+            "session": session,
+            "semester": semester,
+        })
 
-    # Pass the standardized list directly into the Merging Logic we built previously
-    return await execute_merge_engine(db, parsed_grades, user)
+    result = await execute_merge_engine(db, parsed_grades, user)
+    result["total_processed"] += len(row_errors)
+    result["errors"] = row_errors + result["errors"]
+    return result
 
 @router.post(
     "/results/batch-upload",
@@ -402,8 +474,9 @@ async def get_course_roster(
             # submitted_by, approved_by), so the embed must name the
             # constraint or PostgREST rejects it as ambiguous (PGRST201).
             .select(
-                "result_id, student_id, score, letter_grade, registration_status, "
-                "approval_status, srms_profiles!results_student_id_fkey(matric_no, full_name)"
+                "result_id, student_id, ca_score, exam_score, score, letter_grade, "
+                "registration_status, approval_status, return_reason, "
+                "srms_profiles!results_student_id_fkey(matric_no, full_name)"
             )
             .eq("course_id", course_id)
             .eq("session", session)
@@ -432,10 +505,13 @@ async def get_course_roster(
             full_name=profile.get("full_name", "Unknown"),
             is_registered=True,
             result_id=str(result["result_id"]) if result else None,
+            ca_score=result["ca_score"] if result else None,
+            exam_score=result["exam_score"] if result else None,
             score=float(result["score"]) if result else None,
             letter_grade=result["letter_grade"] if result else None,
             registration_status=result["registration_status"] if result else None,
             approval_status=result["approval_status"] if result else None,
+            return_reason=result["return_reason"] if result else None,
         )
 
     # Graded-but-unregistered students aren't in the loop above — add them so
@@ -450,10 +526,13 @@ async def get_course_roster(
             full_name=profile.get("full_name", "Unknown"),
             is_registered=False,
             result_id=str(result["result_id"]),
+            ca_score=result["ca_score"],
+            exam_score=result["exam_score"],
             score=float(result["score"]),
             letter_grade=result["letter_grade"],
             registration_status=result["registration_status"],
             approval_status=result["approval_status"],
+            return_reason=result["return_reason"],
         )
 
     return sorted(roster.values(), key=lambda e: (e.matric_no or "~", e.full_name))
@@ -491,7 +570,7 @@ async def enter_result_score(
     try:
         existing_res = (
             db.table("results")
-            .select("result_id, score, letter_grade")
+            .select("result_id, score, letter_grade, approval_status")
             .eq("student_id", student_id)
             .eq("course_id", course_id)
             .eq("session", payload.session)
@@ -515,14 +594,24 @@ async def enter_result_score(
 
     existing: dict | None = (existing_res.data or [None])[0]
     registration_status = "MAPPED" if registration_res.data else "PENDING_REGISTRATION"
-    new_grade = compute_letter_grade(payload.score)
+    if (
+        existing
+        and existing["approval_status"] in LOCKED_STATUSES
+        and user.get("role") != "admin"
+    ):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL)
+
+    score = total_score(payload.ca_score, payload.exam_score)
+    new_grade = compute_letter_grade(score)
 
     row = {
         "student_id": student_id,
         "course_id": course_id,
         "session": payload.session,
         "semester": payload.semester,
-        "score": payload.score,
+        "ca_score": payload.ca_score,
+        "exam_score": payload.exam_score,
+        "score": score,
         "letter_grade": new_grade,
         "registration_status": registration_status,
         # Any edit reverts the record to SUBMITTED — see update_result_score.
@@ -545,19 +634,6 @@ async def enter_result_score(
         )
 
     if not upsert_response.data:
-        # With RLS enforcing, `results_update_lecturer_before_approval_or_admin`
-        # only lets a lecturer modify a row still in SUBMITTED. Overwriting an
-        # already-published grade is refused at the database, which surfaces
-        # here as zero affected rows rather than an error — so say what actually
-        # happened instead of reporting a gateway failure.
-        if existing is not None and user.get("role") != "admin":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "This grade has already been approved and published, so it can no "
-                    "longer be edited here. Ask an admin to reopen the batch."
-                ),
-            )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Grade upsert returned no data.",
@@ -565,33 +641,15 @@ async def enter_result_score(
 
     result_id = str(upsert_response.data[0]["result_id"])
 
-    audit_logged = True
-    try:
-        supabase_admin.table("audit_logs").insert({
-            "action": "GRADE_ENTERED" if existing is None else "GRADE_MUTATION",
-            "performed_by": user["id"],
-            "target_id": result_id,
-            "old_value": (
-                None if existing is None
-                else {"score": float(existing["score"]), "letter_grade": existing["letter_grade"]}
-            ),
-            "new_value": {"score": payload.score, "letter_grade": new_grade},
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        }).execute()
-    except Exception as exc:
-        audit_logged = False
-        print(f"[AUDIT ERROR] Failed to write audit log for result {result_id}: {exc}")
-
     return GradeEntryResponse(
         result_id=result_id,
         student_id=student_id,
         created=existing is None,
         old_score=float(existing["score"]) if existing else None,
         old_grade=existing["letter_grade"] if existing else None,
-        new_score=payload.score,
+        new_score=score,
         new_grade=new_grade,
         registration_status=registration_status,
-        audit_logged=audit_logged,
     )
 
 
@@ -602,7 +660,7 @@ async def enter_result_score(
 @router.put(
     "/results/update",
     response_model=ScoreUpdateResponse,
-    summary="Update a student's score and trigger an audit log entry.",
+    summary="Update a student's score.",
 )
 async def update_result_score(
     payload: ScoreUpdatePayload,
@@ -613,7 +671,7 @@ async def update_result_score(
     1. Fetches the existing result record (404 if not found).
     2. Calculates the new letter grade server-side.
     3. Persists the updated score and grade.
-    4. Appends an immutable audit log entry via the service-role client.
+    4. The database records the old and new marks in the audit log.
     """
     result_id_str = str(payload.result_id)
 
@@ -621,7 +679,7 @@ async def update_result_score(
     try:
         fetch_response = (
             db.table("results")
-            .select("result_id, student_id, course_id, session, semester, score, letter_grade")
+            .select("result_id, student_id, course_id, session, semester, score, letter_grade, approval_status")
             .eq("result_id", result_id_str)
             .single()
             .execute()
@@ -645,11 +703,15 @@ async def update_result_score(
         db, user, str(existing["course_id"]), existing["session"], existing["semester"]
     )
 
+    if existing["approval_status"] in LOCKED_STATUSES and user.get("role") != "admin":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL)
+
     old_score: float = float(existing["score"])
     old_grade: str = existing["letter_grade"]
 
     # ── Step 2: Compute new grade server-side ────────────────────────────────
-    new_grade: str = compute_letter_grade(payload.score)
+    score = total_score(payload.ca_score, payload.exam_score)
+    new_grade: str = compute_letter_grade(score)
 
     # ── Step 3: Persist the update ────────────────────────────────────────────
     # Any edit reverts the record to SUBMITTED — a previously approved or
@@ -659,7 +721,9 @@ async def update_result_score(
         update_response = (
             db.table("results")
             .update({
-                "score": payload.score,
+                "ca_score": payload.ca_score,
+                "exam_score": payload.exam_score,
+                "score": score,
                 "letter_grade": new_grade,
                 "approval_status": "SUBMITTED",
                 "approved_by": None,
@@ -680,34 +744,105 @@ async def update_result_score(
             detail="Update operation returned no data — record may not exist.",
         )
 
-    # ── Step 4: Write audit log (service-role — bypasses RLS) ────────────────
-    audit_entry = {
-        "action": "GRADE_MUTATION",
-        "performed_by": user["id"],
-        "target_id": result_id_str,
-        "old_value": {"score": old_score, "letter_grade": old_grade},
-        "new_value": {"score": payload.score, "letter_grade": new_grade},
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-    }
-
-    audit_logged = True
-    try:
-        supabase_admin.table("audit_logs").insert(audit_entry).execute()
-    except Exception as exc:
-        # Audit failure is surfaced but does NOT roll back the grade update.
-        # In production, consider a dead-letter queue or alerting here.
-        audit_logged = False
-        # Log to your observability stack instead of silently swallowing:
-        print(f"[AUDIT ERROR] Failed to write audit log for result {result_id_str}: {exc}")
-
     return ScoreUpdateResponse(
         result_id=result_id_str,
         old_score=old_score,
-        new_score=payload.score,
+        new_score=score,
         old_grade=old_grade,
         new_grade=new_grade,
-        audit_logged=audit_logged,
     )
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Batches an admin sent back
+# ──────────────────────────────────────────────────────────────────────────────
+
+@router.get(
+    "/results/returned",
+    response_model=list[ReturnedBatchRecord],
+    summary="List batches an admin has sent back for correction.",
+)
+async def list_returned_batches(
+    user: dict[str, Any] = Depends(_lecturer_guard),
+    db: Client = Depends(get_db),
+) -> list[ReturnedBatchRecord]:
+    """RLS limits a lecturer to the courses they are assigned to."""
+    try:
+        response = (
+            db.table("results")
+            .select(
+                "course_id, session, semester, return_reason, returned_at, "
+                "courses(course_code, course_title)"
+            )
+            .eq("approval_status", "RETURNED")
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Database error while fetching returned results: {exc}",
+        )
+
+    batches: dict[tuple[str, str, str], ReturnedBatchRecord] = {}
+    for row in response.data or []:
+        key = (str(row["course_id"]), row["session"], row["semester"])
+        if key not in batches:
+            course = row.get("courses") or {}
+            batches[key] = ReturnedBatchRecord(
+                course_id=key[0],
+                course_code=course.get("course_code", "N/A"),
+                course_title=course.get("course_title", "N/A"),
+                session=key[1],
+                semester=key[2],
+                returned_count=0,
+                reason=row["return_reason"],
+                returned_at=row["returned_at"],
+            )
+        batches[key].returned_count += 1
+
+    return list(batches.values())
+
+
+@router.post(
+    "/results/resubmit",
+    response_model=ResubmitResponse,
+    summary="Send a returned batch back to the admin for approval.",
+)
+async def resubmit_batch(
+    payload: ResultApprovalRequest,
+    user: dict[str, Any] = Depends(_lecturer_guard),
+    db: Client = Depends(get_db),
+) -> ResubmitResponse:
+    """
+    Saving a corrected mark resubmits that one student. This resubmits everyone
+    in the batch whose mark was already right.
+    """
+    course_id = str(payload.course_id)
+    _assert_teaches(db, user, course_id, payload.session, payload.semester)
+
+    try:
+        response = (
+            db.table("results")
+            .update({"approval_status": "SUBMITTED"})
+            .eq("course_id", course_id)
+            .eq("session", payload.session)
+            .eq("semester", payload.semester)
+            .eq("approval_status", "RETURNED")
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Database error while resubmitting results: {exc}",
+        )
+
+    if not response.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="There are no returned results to resubmit for this course and term.",
+        )
+
+    return ResubmitResponse(resubmitted=len(response.data))
 
 
 # ──────────────────────────────────────────────────────────────────────────────

@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
 
 from supabase import Client
 
@@ -38,6 +38,8 @@ from app.schemas.schemas import (
     ResetPasswordResponse,
     ResultApprovalRequest,
     ResultApprovalResponse,
+    ResultRejectionRequest,
+    ResultRejectionResponse,
     ResultBatchAnchorRecord,
     RosterUploadResponse,
     StudentAccountRecord,
@@ -71,6 +73,11 @@ def _temporary_password() -> str:
 
 
 def _write_audit_log(action: str, performed_by: str, target_id: str, new_value: dict, old_value: dict | None = None) -> None:
+    """
+    Record an account or course action, or fail the request saying it wasn't
+    recorded. Changes to `results` are not logged here: database triggers do
+    that in the same transaction (sql/add_result_security.sql).
+    """
     entry = {
         "action": action,
         "performed_by": performed_by,
@@ -83,6 +90,13 @@ def _write_audit_log(action: str, performed_by: str, target_id: str, new_value: 
         supabase_admin.table("audit_logs").insert(entry).execute()
     except Exception as exc:
         print(f"[AUDIT ERROR] Failed to write audit log for '{action}' on {target_id}: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=(
+                "The change was made, but it could not be recorded in the audit log. "
+                "Tell the system administrator."
+            ),
+        )
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -142,12 +156,30 @@ async def create_user(
             detail=f"Auth account created but profile upsert failed: {exc}",
         )
 
-    _write_audit_log(
-        action="USER_CREATED",
-        performed_by=user["id"],
-        target_id=new_user_id,
-        new_value={"email": payload.email, "role": payload.role},
-    )
+    try:
+        _write_audit_log(
+            action="USER_CREATED",
+            performed_by=user["id"],
+            target_id=new_user_id,
+            new_value={"email": payload.email, "role": payload.role},
+        )
+    except HTTPException:
+        # Undo it: the one-time password would be lost with the error anyway.
+        try:
+            supabase_admin.auth.admin.delete_user(new_user_id)
+        except Exception as exc:
+            print(f"[AUDIT ERROR] Unrecorded account {new_user_id} was not removed: {exc}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=(
+                    f"An account for {payload.email} was created but could not be recorded "
+                    "in the audit log or removed. Tell the system administrator."
+                ),
+            )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The account was not created, because it could not be recorded in the audit log.",
+        )
 
     return UserCreateResponse(
         id=new_user_id,
@@ -365,17 +397,21 @@ def _bulk_create_accounts(
             reason=reason,
         ))
 
-    _write_audit_log(
-        action="STUDENT_ROSTER_UPLOADED" if role == "student" else "LECTURERS_BULK_UPLOADED",
-        performed_by=user["id"],
-        target_id="MULTIPLE",
-        new_value={
-            "accounts_created": accounts_created,
-            "already_existed": already_existed,
-            "emails_sent": emails_sent,
-            "manual_handoff_count": len(manual_handoff),
-        },
-    )
+    try:
+        _write_audit_log(
+            action="STUDENT_ROSTER_UPLOADED" if role == "student" else "LECTURERS_BULK_UPLOADED",
+            performed_by=user["id"],
+            target_id="MULTIPLE",
+            new_value={
+                "accounts_created": accounts_created,
+                "already_existed": already_existed,
+                "emails_sent": emails_sent,
+                "manual_handoff_count": len(manual_handoff),
+            },
+        )
+    except HTTPException as exc:
+        # Reported beside the passwords, which exist only in this response.
+        errors.append(str(exc.detail))
 
     return RosterUploadResponse(
         total=len(rows),
@@ -794,8 +830,11 @@ async def list_pending_results(
     try:
         response = (
             db.table("results")
-            .select("course_id, session, semester, courses(course_code, course_title)")
-            .eq("approval_status", "SUBMITTED")
+            .select(
+                "course_id, session, semester, approval_status, return_reason, "
+                "courses(course_code, course_title)"
+            )
+            .in_("approval_status", ["SUBMITTED", "RETURNED"])
             .execute()
         )
     except Exception as exc:
@@ -816,8 +855,14 @@ async def list_pending_results(
                 "session": key[1],
                 "semester": key[2],
                 "submitted_count": 0,
+                "returned_count": 0,
+                "return_reason": None,
             }
-        grouped[key]["submitted_count"] += 1
+        if row["approval_status"] == "RETURNED":
+            grouped[key]["returned_count"] += 1
+            grouped[key]["return_reason"] = row["return_reason"]
+        else:
+            grouped[key]["submitted_count"] += 1
 
     return [PendingResultGroup(**g) for g in grouped.values()]
 
@@ -841,7 +886,7 @@ async def approve_results(
             .eq("course_id", course_id_str)
             .eq("session", payload.session)
             .eq("semester", payload.semester)
-            .eq("approval_status", "SUBMITTED")
+            .in_("approval_status", ["SUBMITTED", "RETURNED"])
             .execute()
         )
     except Exception as exc:
@@ -855,6 +900,12 @@ async def approve_results(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No SUBMITTED results found for that course/session/semester.",
+        )
+    if any(r["approval_status"] == "RETURNED" for r in rows):
+        # Part of the class would be published and the rest left behind.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The lecturer is still correcting this batch and has not resubmitted all of it.",
         )
 
     now = datetime.now(timezone.utc).isoformat()
@@ -905,16 +956,24 @@ async def approve_results(
         # already succeeded — surface it without failing the approval.
         print(f"[CHAIN] Could not store batch anchor {digest[:12]}…: {exc}")
 
-    _write_audit_log(
-        action="RESULTS_APPROVED_AND_PUBLISHED",
-        performed_by=user["id"],
-        target_id=f"{course_id_str}:{payload.session}:{payload.semester}",
-        new_value={
-            "record_count": len(rows),
-            "sha256_digest": digest,
-            "chain_tx_hash": publication.tx_hash,
-        },
-    )
+    # The approval itself was recorded by the database when the rows changed.
+    # This adds the fingerprint, so losing it must not report a failed approval.
+    try:
+        _write_audit_log(
+            action="RESULTS_FINGERPRINTED",
+            performed_by=user["id"],
+            target_id=f"{course_id_str}:{payload.session}:{payload.semester}",
+            new_value={
+                "course_code": course_code,
+                "session": payload.session,
+                "semester": payload.semester,
+                "record_count": len(rows),
+                "sha256_digest": digest,
+                "chain_tx_hash": publication.tx_hash,
+            },
+        )
+    except HTTPException:
+        pass  # already printed; the digest is also in result_batch_anchors
 
     return ResultApprovalResponse(
         message=f"Published {len(rows)} result(s).",
@@ -926,6 +985,50 @@ async def approve_results(
         chain_tx_hash=publication.tx_hash,
         chain_network=publication.network if publication.tx_hash else None,
         chain_status=chain_status_for(publication.tx_hash, publication.network),
+    )
+
+
+@router.post(
+    "/results/reject",
+    response_model=ResultRejectionResponse,
+    summary="Send a submitted batch back to the lecturer with a reason.",
+)
+async def reject_results(
+    payload: ResultRejectionRequest,
+    user: dict[str, Any] = Depends(_admin_guard),
+    db: Client = Depends(get_db),
+) -> ResultRejectionResponse:
+    """Only submitted results can go back; a published result stays published."""
+    try:
+        response = (
+            db.table("results")
+            .update({
+                "approval_status": "RETURNED",
+                "return_reason": payload.reason,
+                "returned_by": user["id"],
+                "returned_at": datetime.now(timezone.utc).isoformat(),
+            })
+            .eq("course_id", str(payload.course_id))
+            .eq("session", payload.session)
+            .eq("semester", payload.semester)
+            .eq("approval_status", "SUBMITTED")
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Database error while returning results: {exc}",
+        )
+
+    count = len(response.data or [])
+    if not count:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No SUBMITTED results found for that course/session/semester.",
+        )
+
+    return ResultRejectionResponse(
+        message=f"Sent {count} result(s) back to the lecturer.", record_count=count
     )
 
 
@@ -989,6 +1092,7 @@ async def list_batch_anchors(
     summary="View the immutable audit trail.",
 )
 async def get_audit_logs(
+    offset: int = Query(0, ge=0, description="Entries to skip, for reading further back."),
     user: dict[str, Any] = Depends(_admin_guard),
     db: Client = Depends(get_db),
 ) -> list[AuditLogRecord]:
@@ -997,7 +1101,8 @@ async def get_audit_logs(
             db.table("audit_logs")
             .select("*")
             .order("timestamp", desc=True)
-            .limit(500)
+            .order("id")
+            .range(offset, offset + 499)
             .execute()
         )
     except Exception as exc:

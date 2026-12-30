@@ -2,14 +2,15 @@
 
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { BookOpen, FileText, ChevronRight } from 'lucide-react'
+import { BookOpen, FileText, ChevronRight, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { StatCard } from '@/components/stat-card'
 import { createClient } from '@/lib/supabase/client'
 import { PageHeader } from '@/components/page-header'
 import { GearArt } from '@/components/gear-art'
 import { PageError, PageLoading } from '@/components/academic/page-state'
-import { api, errorMessage, type CourseRecord } from '@/lib/api'
+import { api, errorMessage, type CourseRecord, type ReturnedBatchRecord } from '@/lib/api'
 import Link from 'next/link'
 
 // ─── Course Card ─────────────────────────────────────────────────────────────
@@ -44,6 +45,7 @@ function CourseCard({ course, index }: { course: CourseRecord; index: number }) 
 // ─── Main Dashboard ───────────────────────────────────────────────────────────
 export default function LecturerDashboard() {
   const [courses, setCourses] = useState<CourseRecord[]>([])
+  const [returned, setReturned] = useState<ReturnedBatchRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [userName, setUserName] = useState<string>('')
@@ -55,7 +57,12 @@ export default function LecturerDashboard() {
         const { data: { session } } = await supabase.auth.getSession()
         setUserName(session?.user.user_metadata?.full_name || session?.user.email || 'Lecturer')
 
-        setCourses(await api.get<CourseRecord[]>('/api/lecturer/courses'))
+        const [courseData, returnedData] = await Promise.all([
+          api.get<CourseRecord[]>('/api/lecturer/courses'),
+          api.get<ReturnedBatchRecord[]>('/api/lecturer/results/returned'),
+        ])
+        setCourses(courseData)
+        setReturned(returnedData)
       } catch (err: unknown) {
         const message = errorMessage(err, 'Failed to load courses')
         setError(message)
@@ -77,6 +84,30 @@ export default function LecturerDashboard() {
   return (
     <div className="space-y-6">
       <PageHeader title={`Welcome, ${userName}`} description="Open a course to enter or upload its grades." />
+
+      {/* ── Sent back by an admin ── */}
+      {returned.length > 0 && (
+        <section className="panel rounded-xl border-gold/40">
+          <h2 className="flex items-center gap-2.5 px-6 py-5 text-lg font-bold">
+            <Undo2 className="size-5 text-gold" /> Results to correct
+          </h2>
+          <ul className="divide-y border-t">
+            {returned.map(b => (
+              <li key={`${b.course_id}-${b.session}-${b.semester}`} className="flex flex-wrap items-center justify-between gap-4 px-6 py-4">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{b.course_code}, {b.session} {b.semester} Semester</p>
+                  <p className="mt-1 break-words text-sm text-muted-foreground">{b.reason}</p>
+                </div>
+                <Button asChild>
+                  <Link href={`/lecturer/course/${b.course_id}?session=${encodeURIComponent(b.session)}&semester=${b.semester}`}>
+                    Correct {b.returned_count} result{b.returned_count === 1 ? '' : 's'}
+                  </Link>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* ── Stats ── */}
       <div className="grid sm:grid-cols-2 gap-4">

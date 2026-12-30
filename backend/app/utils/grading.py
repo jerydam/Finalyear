@@ -14,6 +14,17 @@ GRADE_POINT_MAP: dict[str, int] = {
 }
 
 
+# Marks available for each part of a score. The database enforces the same split
+# (sql/add_result_security.sql), and the site shows it (frontend/lib/academics.ts).
+CA_MAX = 40
+EXAM_MAX = 60
+
+
+def total_score(ca_score: float, exam_score: float) -> float:
+    """CA plus exam, to the two decimal places the database stores."""
+    return round(ca_score + exam_score, 2)
+
+
 def compute_letter_grade(score: float) -> str:
     """
     Convert a numeric score (0–100) to its letter grade.

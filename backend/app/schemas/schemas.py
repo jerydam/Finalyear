@@ -1,26 +1,35 @@
 from datetime import datetime
 from uuid import UUID
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.utils.grading import CA_MAX, EXAM_MAX
 
 
-class ScoreUpdatePayload(BaseModel):
+class ScoreParts(BaseModel):
+    """The two marks a lecturer enters. The total and the letter grade are
+    always worked out by the server, never accepted from the client."""
+
+    ca_score: float = Field(..., ge=0, le=CA_MAX, description="Continuous assessment mark.")
+    exam_score: float = Field(..., ge=0, le=EXAM_MAX, description="Examination mark.")
+
+    @field_validator("ca_score", "exam_score")
+    @classmethod
+    def _two_decimals(cls, value: float) -> float:
+        return round(value, 2)
+
+
+class ScoreUpdatePayload(ScoreParts):
     """Payload for a lecturer updating a student's score."""
 
     result_id: UUID = Field(..., description="UUID of the result record to update.")
-    score: float = Field(
-        ...,
-        ge=0.0,
-        le=100.0,
-        description="New score value. Must be between 0.0 and 100.0 inclusive.",
-    )
 
-class BatchGradeItem(BaseModel):
+
+class BatchGradeItem(ScoreParts):
     """Represents a single row from the lecturer's uploaded spreadsheet."""
     matric_no: str
     course_code: str
     session: str = Field(..., description="Academic session, e.g. '2023/2024'.")
     semester: str = Field(..., pattern="^(First|Second)$")
-    score: float = Field(..., ge=0.0, le=100.0, description="Score from 0 to 100")
 
 class BatchUploadResponse(BaseModel):
     """Confirmation payload for the Merge Engine."""
@@ -30,7 +39,7 @@ class BatchUploadResponse(BaseModel):
     errors: list[str]
 
 
-class GradeEntryPayload(BaseModel):
+class GradeEntryPayload(ScoreParts):
     """Payload for a lecturer entering/overwriting one student's score from
     the grading table. Addressed by natural key rather than `result_id`,
     since a registered student may not have a result row yet."""
@@ -39,7 +48,6 @@ class GradeEntryPayload(BaseModel):
     course_id: UUID
     session: str = Field(..., description="Academic session, e.g. '2023/2024'.")
     semester: str = Field(..., pattern="^(First|Second)$")
-    score: float = Field(..., ge=0.0, le=100.0)
 
 
 class GradeEntryResponse(BaseModel):
@@ -53,7 +61,6 @@ class GradeEntryResponse(BaseModel):
     new_score: float
     new_grade: str
     registration_status: str
-    audit_logged: bool
 
 
 class CourseRosterEntry(BaseModel):
@@ -67,10 +74,30 @@ class CourseRosterEntry(BaseModel):
         ..., description="False when a grade exists but the student never registered for the course."
     )
     result_id: str | None = None
+    ca_score: float | None = Field(None, description="Null when only a total was recorded.")
+    exam_score: float | None = None
     score: float | None = None
     letter_grade: str | None = None
     registration_status: str | None = None
     approval_status: str | None = None
+    return_reason: str | None = Field(None, description="Set while the result is RETURNED.")
+
+
+class ReturnedBatchRecord(BaseModel):
+    """A batch an admin sent back, for the lecturer to correct and resubmit."""
+
+    course_id: str
+    course_code: str
+    course_title: str
+    session: str
+    semester: str
+    returned_count: int
+    reason: str
+    returned_at: datetime | None = None
+
+
+class ResubmitResponse(BaseModel):
+    resubmitted: int
 
 
 class ResultRecord(BaseModel):
@@ -80,6 +107,8 @@ class ResultRecord(BaseModel):
     course_code: str
     course_title: str
     unit_load: int
+    ca_score: float | None = Field(None, description="Null when only a total was recorded.")
+    exam_score: float | None = None
     score: float
     letter_grade: str
     grade_point: int
@@ -132,7 +161,6 @@ class ScoreUpdateResponse(BaseModel):
     new_score: float
     old_grade: str
     new_grade: str
-    audit_logged: bool
 
 
 class CourseRecord(BaseModel):
@@ -282,8 +310,25 @@ class ResultApprovalRequest(BaseModel):
     semester: str = Field(..., pattern="^(First|Second)$")
 
 
+class ResultRejectionRequest(ResultApprovalRequest):
+    reason: str = Field(..., max_length=500, description="Shown to the lecturer.")
+
+    @field_validator("reason")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Say what the lecturer needs to correct.")
+        return value.strip()
+
+
+class ResultRejectionResponse(BaseModel):
+    message: str
+    record_count: int
+
+
 class PendingResultGroup(BaseModel):
-    """One (course, session, semester) batch awaiting admin approval."""
+    """One (course, session, semester) batch awaiting admin approval, or sent
+    back and awaiting the lecturer (`returned_count` above zero)."""
 
     course_id: str
     course_code: str
@@ -291,6 +336,8 @@ class PendingResultGroup(BaseModel):
     session: str
     semester: str
     submitted_count: int
+    returned_count: int = 0
+    return_reason: str | None = None
 
 
 class ResultApprovalResponse(BaseModel):

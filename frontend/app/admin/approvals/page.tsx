@@ -2,9 +2,10 @@
 
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Loader2, CheckSquare, ShieldCheck } from 'lucide-react'
+import { Loader2, CheckSquare, ShieldCheck, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { StatusPill } from '@/components/status-pill'
 import { PageHeader } from '@/components/page-header'
 import { PageError, PageLoading } from '@/components/academic/page-state'
 import {
@@ -12,6 +13,7 @@ import {
   errorMessage,
   type ApproveResultsResponse,
   type PendingResultGroup,
+  type RejectResultsResponse,
 } from '@/lib/api'
 
 export default function AdminApprovalsPage() {
@@ -20,6 +22,11 @@ export default function AdminApprovalsPage() {
   const [error, setError] = useState<string | null>(null)
   const [approvingKey, setApprovingKey] = useState<string | null>(null)
   const [lastAnchored, setLastAnchored] = useState<ApproveResultsResponse | null>(null)
+
+  // The batch whose "send back" form is open, and what has been typed in it.
+  const [rejectingKey, setRejectingKey] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
+  const [isRejecting, setIsRejecting] = useState(false)
 
   const loadPending = async () => {
     try {
@@ -66,13 +73,33 @@ export default function AdminApprovalsPage() {
     }
   }
 
+  const handleReject = async (e: React.FormEvent, group: PendingResultGroup) => {
+    e.preventDefault()
+    setIsRejecting(true)
+    try {
+      const result = await api.post<RejectResultsResponse>('/api/admin/results/reject', {
+        course_id: group.course_id,
+        session: group.session,
+        semester: group.semester,
+        reason,
+      })
+      toast.success(result.message)
+      setRejectingKey(null)
+      loadPending()
+    } catch (err: unknown) {
+      toast.error(errorMessage(err, 'Failed to send the results back'))
+    } finally {
+      setIsRejecting(false)
+    }
+  }
+
   if (loading) return <PageLoading label="Loading pending results…" />
 
   if (error) return <PageError title="Could not load pending results" detail={error} />
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Approvals" description="Students cannot see submitted grades until you publish them here." />
+      <PageHeader title="Approvals" description="Students cannot see submitted grades until you publish them here. Send a batch back if its marks need correcting." />
 
       {pending.length === 0 ? (
         <div className="panel rounded-xl p-12 text-center">
@@ -124,6 +151,8 @@ export default function AdminApprovalsPage() {
         <div className="space-y-4">
           {pending.map((group, i) => {
             const key = `${group.course_id}-${group.session}-${group.semester}`
+            const withLecturer = group.returned_count > 0
+            const total = group.submitted_count + group.returned_count
             return (
               <motion.div
                 key={key}
@@ -134,22 +163,59 @@ export default function AdminApprovalsPage() {
               >
                 <div className="flex items-start gap-4">
                   <div className="shrink-0 rounded-lg bg-gold px-4 py-2.5 text-center text-primary-foreground">
-                    <p className="display text-2xl font-extrabold leading-none tabular-nums">{group.submitted_count}</p>
-                    <p className="mt-1 text-xs font-semibold">result{group.submitted_count === 1 ? '' : 's'}</p>
+                    <p className="display text-2xl font-extrabold leading-none tabular-nums">{total}</p>
+                    <p className="mt-1 text-xs font-semibold">result{total === 1 ? '' : 's'}</p>
                   </div>
                   <div>
                     <p className="display text-lg font-bold">{group.course_code}: {group.course_title}</p>
                     <p className="mt-1 text-sm text-muted-foreground">{group.session}, {group.semester} Semester</p>
+                    {withLecturer && (
+                      <p className="mt-2 max-w-xl break-words text-sm">
+                        <StatusPill tone="wait">Being corrected by the lecturer</StatusPill>
+                        <span className="mt-2 block text-muted-foreground">You wrote: {group.return_reason}</span>
+                      </p>
+                    )}
                   </div>
                 </div>
-                <Button onClick={() => handleApprove(group)} disabled={approvingKey === key}>
-                  {approvingKey === key ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <CheckSquare className="w-4 h-4" />
-                  )}
-                  Approve & Publish
-                </Button>
+                {!withLecturer && rejectingKey !== key && (
+                  <div className="flex flex-wrap gap-3">
+                    <Button
+                      variant="outline"
+                      disabled={approvingKey === key}
+                      onClick={() => { setRejectingKey(key); setReason('') }}
+                    >
+                      <Undo2 /> Reject
+                    </Button>
+                    <Button onClick={() => handleApprove(group)} disabled={approvingKey === key}>
+                      {approvingKey === key ? <Loader2 className="animate-spin" /> : <CheckSquare />}
+                      Approve & Publish
+                    </Button>
+                  </div>
+                )}
+                {!withLecturer && rejectingKey === key && (
+                  <form onSubmit={e => handleReject(e, group)} className="w-full border-t pt-5">
+                    <label htmlFor={`reason-${key}`} className="text-sm font-semibold">
+                      What does the lecturer need to correct?
+                    </label>
+                    <textarea
+                      id={`reason-${key}`}
+                      autoFocus
+                      required
+                      maxLength={500}
+                      rows={3}
+                      value={reason}
+                      onChange={e => setReason(e.target.value)}
+                      className="mt-2 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    />
+                    <div className="mt-3 flex flex-wrap justify-end gap-3">
+                      <Button type="button" variant="outline" onClick={() => setRejectingKey(null)}>Cancel</Button>
+                      <Button type="submit" disabled={isRejecting || !reason.trim()}>
+                        {isRejecting ? <Loader2 className="animate-spin" /> : <Undo2 />}
+                        Send back to lecturer
+                      </Button>
+                    </div>
+                  </form>
+                )}
               </motion.div>
             )
           })}
