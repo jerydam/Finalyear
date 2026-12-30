@@ -165,7 +165,6 @@ export default function AdminCoursesPage() {
   return (
     <div className="space-y-8 max-w-6xl">
       <div>
-        <p className="text-xs font-semibold text-primary uppercase tracking-widest mb-1">Admin Portal</p>
         <h1 className="text-3xl font-bold text-foreground">Courses</h1>
         <p className="text-muted-foreground mt-1 text-sm">Define the course catalog and assign lecturers per term</p>
       </div>
@@ -175,7 +174,7 @@ export default function AdminCoursesPage() {
           onSubmit={handleCreateCourse}
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          className="glass rounded-2xl p-6 space-y-4"
+          className="panel rounded-xl p-6 space-y-4"
         >
           <h2 className="font-semibold text-foreground flex items-center gap-2">
             <BookMarked className="w-4 h-4" /> Create Course
@@ -213,7 +212,7 @@ export default function AdminCoursesPage() {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          className="glass rounded-2xl p-6 space-y-4"
+          className="panel rounded-xl p-6 space-y-4"
         >
           <h2 className="font-semibold text-foreground flex items-center gap-2">
             <Link2 className="w-4 h-4" /> Assign Lecturer to Course
@@ -267,7 +266,7 @@ export default function AdminCoursesPage() {
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.15 }}
-        className="glass rounded-2xl p-6 space-y-4"
+        className="panel rounded-xl p-6 space-y-4"
       >
         <h2 className="font-semibold text-foreground flex items-center gap-2">
           <Upload className="w-4 h-4" /> Bulk Upload Courses
@@ -309,7 +308,7 @@ export default function AdminCoursesPage() {
 
         {bulkResult && bulkResult.unmatched.length > 0 && (
           <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-            <p className="text-xs font-semibold text-amber-400 uppercase tracking-wider mb-2">
+            <p className="text-xs font-semibold text-amber-800 uppercase tracking-wider mb-2">
               Needs Manual Assignment ({bulkResult.unmatched.length})
             </p>
             <div className="space-y-1.5">
@@ -325,11 +324,11 @@ export default function AdminCoursesPage() {
 
       {error ? (
         <div className="flex flex-col items-center justify-center min-h-[30vh] gap-4">
-          <AlertCircle className="w-8 h-8 text-rose-500" />
+          <AlertCircle className="w-8 h-8 text-rose-800" />
           <p className="text-muted-foreground text-sm">{error}</p>
         </div>
       ) : (
-        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-2xl overflow-hidden">
+        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="panel rounded-xl overflow-hidden">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>

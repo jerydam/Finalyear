@@ -3,13 +3,15 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { motion } from 'framer-motion'
-import { Shield, Mail, Lock, Eye, EyeOff, Loader2, ArrowLeft } from 'lucide-react'
+import { Mail, Lock, Eye, EyeOff, Loader2, ArrowLeft } from 'lucide-react'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Seal } from '@/components/academic/seal'
+
+const PANEL_DIGEST = '9c41e07ab35d18f26e90c7d4153ab86f02de94715bc83a6f1e7d205948b6ca13'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -58,82 +60,38 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex relative overflow-hidden">
-      {/* Background effects */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/4 left-1/3 w-96 h-96 bg-primary/15 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-indigo-600/10 rounded-full blur-3xl" />
-      </div>
-
-      {/* Left Panel - Branding */}
-      <div className="hidden lg:flex lg:w-1/2 relative z-10 flex-col justify-between p-12">
-        <Link 
-          href="/" 
-          className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors w-fit"
-        >
-          <ArrowLeft className="w-4 h-4" />
+    <div className="grid min-h-screen lg:grid-cols-2">
+      <div className="relative hidden flex-col justify-between overflow-hidden bg-sidebar p-12 text-sidebar-foreground lg:flex">
+        <Seal
+          digest={PANEL_DIGEST}
+          className="absolute -bottom-72 -right-72 size-[44rem] text-sidebar-ring/30"
+        />
+        <Link href="/" className="relative flex w-fit items-center gap-2 text-sm text-sidebar-foreground/80 hover:text-sidebar-foreground">
+          <ArrowLeft className="size-4" />
           Back to home
         </Link>
-
-        <div className="flex-1 flex items-center">
-          <div>
-            <div className="flex items-center gap-3 mb-8">
-              <div className="w-12 h-12 rounded-xl gradient-primary flex items-center justify-center">
-                <Shield className="w-7 h-7 text-white" />
-              </div>
-              <span className="text-2xl font-semibold text-foreground">ResultChain</span>
-            </div>
-            
-            <h1 className="text-4xl xl:text-5xl font-bold text-foreground mb-6 max-w-lg text-balance">
-              Secure Access to Your Academic Records
-            </h1>
-            
-            <p className="text-lg text-muted-foreground max-w-md text-pretty">
-              Sign in to view your verified grades, download transcripts, and manage your academic journey.
-            </p>
-          </div>
+        <div className="relative max-w-md">
+          <p className="display text-4xl font-bold leading-tight text-balance xl:text-5xl">
+            Your results, exactly as they were approved.
+          </p>
+          <p className="mt-5 text-lg leading-relaxed text-sidebar-foreground/80">
+            Track your CGPA, plan for your class of degree, and issue transcripts anyone can check.
+          </p>
         </div>
-
-        <div className="flex items-center gap-6 text-sm text-muted-foreground">
-          <span>256-bit Encryption</span>
-          <span className="w-1 h-1 rounded-full bg-border" />
-          <span>Verifiable Transcripts</span>
-          <span className="w-1 h-1 rounded-full bg-border" />
-          <span>GDPR Compliant</span>
-        </div>
+        <p className="relative display font-bold">ResultChain</p>
       </div>
 
-      {/* Right Panel - Login Form */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 relative z-10">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="w-full max-w-md"
-        >
-          {/* Mobile back link */}
-          <Link 
-            href="/" 
-            className="lg:hidden flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors mb-8"
-          >
-            <ArrowLeft className="w-4 h-4" />
+      <div className="flex items-center justify-center p-6 sm:p-12">
+        <div className="w-full max-w-md">
+          <Link href="/" className="mb-8 flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground lg:hidden">
+            <ArrowLeft className="size-4" />
             Back to home
           </Link>
 
-          <div className="glass rounded-2xl p-8">
-            {/* Mobile logo */}
-            <div className="lg:hidden flex items-center gap-2 mb-8">
-              <div className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center">
-                <Shield className="w-6 h-6 text-white" />
-              </div>
-              <span className="text-xl font-semibold text-foreground">ResultChain</span>
-            </div>
-
+          <div>
             <div className="mb-8">
-              <h2 className="text-2xl font-semibold text-foreground mb-2">Sign In</h2>
-              <p className="text-muted-foreground">
-                Enter your institutional credentials to continue
-              </p>
+              <h1 className="mb-2 text-3xl font-bold">Sign in</h1>
+              <p className="text-muted-foreground">Use the email and password issued to you.</p>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-6">
@@ -146,10 +104,11 @@ export default function LoginPage() {
                   <Input
                     id="email"
                     type="email"
+                    autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@institution.edu"
-                    className="pl-11 h-12 bg-secondary border-border text-foreground placeholder:text-muted-foreground focus-visible:ring-primary"
+                    className="pl-11 h-12 bg-card text-foreground placeholder:text-muted-foreground focus-visible:ring-primary"
                     disabled={isLoading}
                   />
                 </div>
@@ -164,17 +123,18 @@ export default function LoginPage() {
                   <Input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
-                    className="pl-11 pr-11 h-12 bg-secondary border-border text-foreground placeholder:text-muted-foreground focus-visible:ring-primary"
+                    className="pl-11 pr-11 h-12 bg-card text-foreground placeholder:text-muted-foreground focus-visible:ring-primary"
                     disabled={isLoading}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                    tabIndex={-1}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                   </button>
@@ -183,7 +143,7 @@ export default function LoginPage() {
 
               <Button 
                 type="submit" 
-                className="w-full h-12 gradient-primary text-white border-0 font-medium"
+                className="w-full h-12 bg-primary text-primary-foreground font-medium"
                 disabled={isLoading}
               >
                 {isLoading ? (
@@ -192,25 +152,16 @@ export default function LoginPage() {
                     Signing in...
                   </>
                 ) : (
-                  'Sign In'
+                  'Sign in'
                 )}
               </Button>
             </form>
 
-            <div className="mt-6 text-center space-y-2">
-              <p className="text-sm text-muted-foreground">
-                Having trouble signing in?{' '}
-                <button className="text-primary hover:underline">
-                  Contact Support
-                </button>
-              </p>
-            </div>
+            <p className="mt-6 text-sm text-muted-foreground">
+              Can&apos;t sign in? Ask your department&apos;s ICT office to reset your password.
+            </p>
           </div>
-
-          <p className="text-center text-sm text-muted-foreground mt-8">
-            By signing in, you agree to our Terms of Service and Privacy Policy
-          </p>
-        </motion.div>
+        </div>
       </div>
     </div>
   )

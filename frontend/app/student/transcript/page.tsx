@@ -1,42 +1,25 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
-import { Download, Shield, FileCheck, Loader2, Copy, CheckCircle2, AlertCircle, TrendingUp } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CheckCircle2, Copy, FileCheck, Loader2, Printer, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
-import {
-  api,
-  errorMessage,
-  type StudentResultsResponse,
-  type TranscriptAnchor,
-} from '@/lib/api'
+import { api, errorMessage, type StudentResultsResponse, type TranscriptAnchor } from '@/lib/api'
+import { classify } from '@/lib/academics'
+import { PageError, PageLoading } from '@/components/academic/page-state'
+import { Seal } from '@/components/academic/seal'
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-function getGradeStyle(grade: string): string {
-  switch (grade) {
-    case 'A': return 'bg-emerald-500/10 text-emerald-400'
-    case 'B': return 'bg-blue-500/10 text-blue-400'
-    case 'C': return 'bg-amber-500/10 text-amber-400'
-    case 'D': return 'bg-orange-500/10 text-orange-400'
-    default: return 'bg-rose-500/10 text-rose-400'
-  }
+interface Profile {
+  full_name: string
+  matric_no: string | null
+  department: string | null
+  level: string | null
 }
 
-function getClassification(gpa: number): string {
-  if (gpa >= 4.5) return 'First Class Honours'
-  if (gpa >= 3.5) return 'Second Class Upper Division'
-  if (gpa >= 2.4) return 'Second Class Lower Division'
-  if (gpa >= 1.5) return 'Third Class Honours'
-  return 'Pass'
-}
-
-// ─── Main Page ────────────────────────────────────────────────────────────────
 export default function TranscriptPage() {
   const [data, setData] = useState<StudentResultsResponse | null>(null)
-  const [userMeta, setUserMeta] = useState<Record<string, string>>({})
-  const [loading, setLoading] = useState(true)
+  const [profile, setProfile] = useState<Profile | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [anchor, setAnchor] = useState<TranscriptAnchor | null>(null)
   const [isIssuing, setIsIssuing] = useState(false)
@@ -47,37 +30,29 @@ export default function TranscriptPage() {
       try {
         const supabase = createClient()
         const { data: { session } } = await supabase.auth.getSession()
+        if (!session) throw new Error('Your session has expired. Please sign in again.')
 
-        // Save user metadata for display
-        const meta = session?.user.user_metadata ?? {}
-        setUserMeta({
-          full_name: meta.full_name || session?.user.email || 'Student',
-          matric_number: meta.matric_number || meta.matric_no || '—',
-          program: meta.program || 'B.Sc. Computer Science',
-          faculty: meta.faculty || '—',
-          email: session?.user.email || '—',
-        })
-
-        setData(await api.get<StudentResultsResponse>('/api/student/results'))
+        // Matric number and department live in srms_profiles, not in the auth
+        // metadata. Row Level Security limits this query to the caller's row.
+        const [results, profileRes] = await Promise.all([
+          api.get<StudentResultsResponse>('/api/student/results'),
+          supabase
+            .from('srms_profiles')
+            .select('full_name, matric_no, department, level')
+            .eq('id', session.user.id)
+            .single(),
+        ])
+        if (profileRes.error) throw new Error(profileRes.error.message)
+        setProfile(profileRes.data as Profile)
+        setData(results)
       } catch (err: unknown) {
         const message = errorMessage(err, 'Failed to load transcript')
         setError(message)
         toast.error(message)
-      } finally {
-        setLoading(false)
       }
     }
-
     fetchData()
   }, [])
-
-  // Renders via the browser's print dialog, which offers "Save as PDF" on
-  // every major platform. Real output from the real record — no server-side
-  // PDF pipeline needed, and print styles in globals.css strip the chrome.
-  const handleDownload = () => {
-    if (!data) return
-    window.print()
-  }
 
   const handleIssueCode = async () => {
     setIsIssuing(true)
@@ -85,9 +60,7 @@ export default function TranscriptPage() {
       const issued = await api.post<TranscriptAnchor>('/api/student/transcript/anchor')
       setAnchor(issued)
       toast.success(
-        issued.already_issued
-          ? 'Your results are unchanged — this is your existing code.'
-          : 'Verification code issued.'
+        issued.already_issued ? 'Your results are unchanged, so this is your existing code.' : 'Verification code issued.'
       )
     } catch (err: unknown) {
       toast.error(errorMessage(err, 'Could not issue verification code'))
@@ -96,296 +69,156 @@ export default function TranscriptPage() {
     }
   }
 
-  const copyDigest = () => {
+  const copyDigest = async () => {
     if (!anchor) return
-    navigator.clipboard.writeText(anchor.digest)
-    setCopied(true)
-    toast.success('Verification code copied')
-    setTimeout(() => setCopied(false), 2000)
+    try {
+      await navigator.clipboard.writeText(anchor.digest)
+      setCopied(true)
+      toast.success('Verification code copied')
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast.error('Could not copy. Select the code and copy it manually.')
+    }
   }
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <Loader2 className="w-10 h-10 animate-spin text-primary" />
-        <p className="text-muted-foreground text-sm">Generating transcript…</p>
-      </div>
-    )
-  }
+  if (error) return <PageError title="Could not load your transcript" detail={error} />
+  if (!data || !profile) return <PageLoading label="Preparing your transcript…" />
 
-  if (error) {
+  const courseCount = data.semesters.reduce((n, s) => n + s.results.length, 0)
+
+  if (courseCount === 0) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <div className="w-16 h-16 rounded-2xl bg-rose-500/10 flex items-center justify-center">
-          <AlertCircle className="w-8 h-8 text-rose-500" />
+      <div className="max-w-4xl space-y-6">
+        <h1 className="text-3xl font-bold">Transcript</h1>
+        <div className="panel rounded-xl p-12 text-center">
+          <FileCheck className="mx-auto mb-4 size-8 text-muted-foreground" />
+          <p className="font-semibold">No records available</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
+            Your transcript will be ready once results are approved and published.
+          </p>
         </div>
-        <p className="text-foreground font-semibold">Could not load transcript</p>
-        <p className="text-muted-foreground text-sm">{error}</p>
       </div>
     )
   }
-
-  const semesters = data?.semesters ?? []
-  const allResults = semesters.flatMap(s => s.results)
-  const classification = data ? getClassification(data.cgpa) : '—'
-  const totalCourses = allResults.length
 
   return (
-    <div className="space-y-8 max-w-4xl">
-      {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+    <div className="max-w-4xl space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
         <div>
-          <p className="text-xs font-semibold text-primary uppercase tracking-widest mb-2">Official Document</p>
-          <h1 className="text-3xl font-bold text-foreground">Academic Transcript</h1>
-          <p className="text-muted-foreground mt-1 text-sm">Your complete academic record</p>
+          <h1 className="text-3xl font-bold">Transcript</h1>
+          <p className="mt-1 text-muted-foreground">
+            {anchor ? 'Sealed. Share the code so anyone can check it.' : 'Issue a code to seal this transcript, then print or share it.'}
+          </p>
         </div>
-        <Button
-          onClick={handleDownload}
-          disabled={!data}
-          className="gradient-primary text-white border-0 glow-primary w-fit print:hidden"
-        >
-          <Download className="w-4 h-4 mr-2" />
-          Download PDF
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          {!anchor && (
+            <Button onClick={handleIssueCode} disabled={isIssuing}>
+              {isIssuing ? <Loader2 className="animate-spin" /> : <ShieldCheck />}
+              {isIssuing ? 'Issuing…' : 'Issue verification code'}
+            </Button>
+          )}
+          <Button variant={anchor ? 'default' : 'outline'} onClick={() => window.print()}>
+            <Printer /> Print or save as PDF
+          </Button>
+        </div>
       </div>
 
-      {/* ── Verification Card ── */}
-      {data && (
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass rounded-2xl p-5 border border-emerald-500/10"
-        >
-          <div className="flex items-start gap-4">
-            <div className="w-11 h-11 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
-              <Shield className="w-5 h-5 text-emerald-400" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-1.5">
-                <h3 className="font-semibold text-foreground text-sm">Verification Code</h3>
-                {anchor && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
-              </div>
-              <p className="text-xs text-muted-foreground mb-3">
-                Issue a code that lets an employer confirm these results at{' '}
-                <span className="font-mono text-foreground">/verify</span> without needing an
-                account. It&apos;s a fingerprint of your approved results — if any grade changed,
-                the code would no longer match.
-              </p>
-
-              {anchor ? (
-                <>
-                  <div className="flex items-center gap-2">
-                    <code className="flex-1 px-3 py-2 bg-secondary rounded-lg text-xs font-mono text-muted-foreground truncate">
-                      {anchor.digest}
-                    </code>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={copyDigest}
-                      className="shrink-0 print:hidden"
-                    >
-                      {copied
-                        ? <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                        : <Copy className="w-4 h-4" />}
-                    </Button>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground mt-2">
-                    Issued {new Date(anchor.issued_at).toLocaleString()} · covers{' '}
-                    {anchor.record_count} course{anchor.record_count !== 1 ? 's' : ''} · CGPA{' '}
-                    {anchor.cgpa.toFixed(2)}.{' '}
-                    {anchor.chain_tx_hash
-                      ? `Also anchored on ${anchor.chain_network ?? 'the blockchain'}, so it can be verified independently of this institution.`
-                      : 'Stored in the institution’s tamper-evident record.'}
-                  </p>
-                  {anchor.chain_tx_hash && (
-                    <p className="font-mono text-[11px] text-muted-foreground/70 mt-1 break-all">
-                      tx {anchor.chain_tx_hash}
-                    </p>
-                  )}
-                </>
-              ) : (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleIssueCode}
-                  disabled={isIssuing}
-                  className="print:hidden"
-                >
-                  {isIssuing
-                    ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Issuing…</>
-                    : <><Shield className="w-4 h-4 mr-2" />Issue verification code</>}
-                </Button>
-              )}
-            </div>
+      <article className="panel relative overflow-hidden rounded-xl p-6 sm:p-10 print:p-0">
+        <div className="flex items-start justify-between gap-6 border-b-2 border-primary pb-6">
+          <div>
+            <p className="display text-2xl font-bold sm:text-3xl">Academic Transcript</p>
+            <p className="mt-4 text-xl font-semibold">{profile.full_name}</p>
+            <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">
+              {[
+                ['Matric number', profile.matric_no],
+                ['Department', profile.department],
+                ['Level', profile.level],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="font-semibold">{value || 'Not recorded'}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-        </motion.div>
-      )}
-
-      {/* ── Student Info ── */}
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="glass rounded-2xl p-6"
-      >
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <FileCheck className="w-5 h-5 text-primary" />
-          </div>
-          <h2 className="font-semibold text-foreground">Student Information</h2>
+          {anchor ? (
+            <Seal digest={anchor.digest} className="size-24 shrink-0 text-primary animate-in fade-in zoom-in-75 duration-700 motion-reduce:animate-none sm:size-36" />
+          ) : (
+            <div className="flex size-24 shrink-0 items-center justify-center rounded-full border border-dashed border-input text-center text-xs text-muted-foreground sm:size-36">
+              Not sealed
+            </div>
+          )}
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <dl className="grid grid-cols-3 gap-4 border-b py-6">
           {[
-            { label: 'Full Name', value: userMeta.full_name },
-            { label: 'Matriculation Number', value: userMeta.matric_number, mono: true },
-            { label: 'Program', value: userMeta.program },
-            { label: 'Faculty', value: userMeta.faculty },
-            { label: 'Email', value: userMeta.email, mono: true },
-            { label: 'Total Courses', value: `${totalCourses} courses` },
-          ].map(item => (
-            <div key={item.label}>
-              <p className="text-xs text-muted-foreground mb-1 uppercase tracking-wider">{item.label}</p>
-              <p className={`font-medium text-foreground text-sm ${item.mono ? 'font-mono' : ''}`}>
-                {item.value || '—'}
-              </p>
+            ['CGPA', `${data.cgpa.toFixed(2)} / 5.00`],
+            ['Units', data.total_units],
+            ['Class of degree', classify(data.cgpa).label],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-sm text-muted-foreground">{label}</dt>
+              <dd className="display mt-0.5 font-bold sm:text-xl">{value}</dd>
             </div>
           ))}
+        </dl>
+
+        <div className="overflow-x-auto scrollbar-thin">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left">
+                <th className="py-3 pr-3 font-semibold">Course</th>
+                <th className="px-3 py-3 text-right font-semibold">Units</th>
+                <th className="px-3 py-3 text-right font-semibold">Score</th>
+                <th className="px-3 py-3 text-center font-semibold">Grade</th>
+                <th className="py-3 pl-3 text-right font-semibold">Points</th>
+              </tr>
+            </thead>
+            {data.semesters.map(s => (
+              <tbody key={`${s.session}-${s.semester}`}>
+                <tr className="bg-secondary/70">
+                  <th colSpan={3} className="px-3 py-2 text-left font-semibold">{s.session}, {s.semester} Semester</th>
+                  <td colSpan={2} className="px-3 py-2 text-right font-semibold tabular-nums">GPA {s.gpa.toFixed(2)}</td>
+                </tr>
+                {s.results.map(r => (
+                  <tr key={r.result_id} className="border-b last:border-0">
+                    <td className="py-2 pr-3"><span className="mr-3 font-semibold">{r.course_code}</span>{r.course_title}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{r.unit_load}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{r.score.toFixed(1)}</td>
+                    <td className="px-3 py-2 text-center font-semibold">{r.letter_grade}</td>
+                    <td className="py-2 pl-3 text-right tabular-nums">{r.grade_point * r.unit_load}</td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
         </div>
-      </motion.div>
 
-      {/* ── Academic Summary ── */}
-      {data && (
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className="glass rounded-2xl p-6"
-        >
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-              <TrendingUp className="w-5 h-5 text-primary" />
-            </div>
-            <h2 className="font-semibold text-foreground">Academic Summary</h2>
-          </div>
-
-          <div className="grid sm:grid-cols-3 gap-4">
-            <div className="p-5 rounded-2xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20">
-              <p className="text-xs text-muted-foreground uppercase tracking-wider mb-2">Cumulative GPA</p>
-              <p className="text-5xl font-bold text-gradient-primary">{data.cgpa.toFixed(2)}</p>
-              <p className="text-xs text-muted-foreground mt-1">Out of 5.00</p>
-            </div>
-            <div className="p-5 rounded-2xl bg-secondary/50">
-              <p className="text-xs text-muted-foreground uppercase tracking-wider mb-2">Total Credit Units</p>
-              <p className="text-5xl font-bold text-foreground">{data.total_units}</p>
-              <p className="text-xs text-muted-foreground mt-1">Credit hours earned</p>
-            </div>
-            <div className="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
-              <p className="text-xs text-muted-foreground uppercase tracking-wider mb-2">Classification</p>
-              <p className="text-xl font-bold text-emerald-400 leading-tight">{classification}</p>
-              <p className="text-xs text-muted-foreground mt-1">Honours degree</p>
-            </div>
-          </div>
-        </motion.div>
-      )}
-
-      {/* ── Full Academic Records ── */}
-      {semesters.length > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="glass rounded-2xl overflow-hidden"
-        >
-          <div className="px-6 py-4 bg-secondary/30 border-b border-border/50">
-            <h2 className="font-semibold text-foreground">Academic Records</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">All verified course results, by semester</p>
-          </div>
-
-          <div className="overflow-x-auto scrollbar-thin">
-            <table className="w-full">
-              <thead>
-                <tr className="bg-secondary/20">
-                  <th className="text-left py-3.5 px-6 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Course Code</th>
-                  <th className="text-left py-3.5 px-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Course Title</th>
-                  <th className="text-center py-3.5 px-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Units</th>
-                  <th className="text-center py-3.5 px-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Score</th>
-                  <th className="text-center py-3.5 px-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Grade</th>
-                  <th className="text-center py-3.5 px-6 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Points</th>
-                </tr>
-              </thead>
-              {semesters.map(s => (
-                <tbody key={`${s.session}-${s.semester}`}>
-                  <tr className="bg-secondary/10">
-                    <td colSpan={6} className="py-2.5 px-6 text-xs font-semibold text-primary uppercase tracking-wider">
-                      {s.session} · {s.semester} Semester
-                    </td>
-                  </tr>
-                  {s.results.map((result, i) => (
-                    <motion.tr
-                      key={result.result_id}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ delay: i * 0.03 }}
-                      className="border-t border-border/30 hover:bg-white/[0.02] transition-colors"
-                    >
-                      <td className="py-4 px-6">
-                        <span className="font-mono text-sm font-semibold text-foreground">{result.course_code}</span>
-                      </td>
-                      <td className="py-4 px-4 text-sm text-muted-foreground">{result.course_title}</td>
-                      <td className="py-4 px-4 text-center text-sm text-foreground">{result.unit_load}</td>
-                      <td className="py-4 px-4 text-center">
-                        <span className="font-mono text-sm font-semibold text-foreground">{result.score.toFixed(1)}</span>
-                      </td>
-                      <td className="py-4 px-4 text-center">
-                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-lg text-sm font-bold ${getGradeStyle(result.letter_grade)}`}>
-                          {result.letter_grade}
-                        </span>
-                      </td>
-                      <td className="py-4 px-6 text-center text-sm font-medium text-foreground">
-                        {result.grade_point.toFixed(1)}
-                      </td>
-                    </motion.tr>
-                  ))}
-                  <tr className="border-t border-border/50 bg-secondary/20">
-                    <td colSpan={2} className="py-3 px-6 text-xs font-semibold text-foreground">Semester Total</td>
-                    <td className="py-3 px-4 text-center text-xs font-semibold text-foreground">{s.total_units}</td>
-                    <td className="py-3 px-4 text-center text-xs text-muted-foreground">—</td>
-                    <td className="py-3 px-4 text-center text-xs text-muted-foreground">—</td>
-                    <td className="py-3 px-6 text-center text-xs font-bold text-primary">{s.gpa.toFixed(2)}</td>
-                  </tr>
-                </tbody>
-              ))}
-              <tfoot>
-                <tr className="border-t border-border/50 bg-secondary/30">
-                  <td colSpan={2} className="py-4 px-6 text-sm font-semibold text-foreground">Cumulative Total</td>
-                  <td className="py-4 px-4 text-center text-sm font-semibold text-foreground">{data?.total_units}</td>
-                  <td className="py-4 px-4 text-center text-sm text-muted-foreground">—</td>
-                  <td className="py-4 px-4 text-center text-sm text-muted-foreground">—</td>
-                  <td className="py-4 px-6 text-center text-sm font-bold text-primary">{data?.cgpa.toFixed(2)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </motion.div>
-      )}
-
-      {/* ── Empty State ── */}
-      {data && semesters.length === 0 && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="glass rounded-2xl p-12 text-center"
-        >
-          <div className="w-14 h-14 rounded-2xl bg-secondary mx-auto flex items-center justify-center mb-4">
-            <FileCheck className="w-7 h-7 text-muted-foreground" />
-          </div>
-          <h3 className="font-semibold text-foreground mb-2">No records available</h3>
-          <p className="text-muted-foreground text-sm max-w-sm mx-auto">
-            Your transcript will be available once results have been submitted and verified.
-          </p>
-        </motion.div>
-      )}
+        <footer className="mt-6 border-t-2 border-primary pt-5 text-sm">
+          {anchor ? (
+            <>
+              <div className="flex items-center justify-between gap-4">
+                <p className="font-semibold">Verification code</p>
+                <Button variant="outline" size="sm" onClick={copyDigest} className="print:hidden">
+                  {copied ? <CheckCircle2 /> : <Copy />} {copied ? 'Copied' : 'Copy code'}
+                </Button>
+              </div>
+              <p className="mt-1 break-all font-mono text-xs">{anchor.digest}</p>
+              <p className="mt-3 text-muted-foreground">
+                Issued {new Date(anchor.issued_at).toLocaleString()}. Check it at {window.location.host}/verify.{' '}
+                {anchor.chain_tx_hash
+                  ? `Also anchored on ${anchor.chain_network ?? 'a blockchain'}, transaction `
+                  : 'Held in the institution’s own record; not anchored on a blockchain.'}
+                {anchor.chain_tx_hash && <span className="break-all font-mono text-xs">{anchor.chain_tx_hash}</span>}
+              </p>
+            </>
+          ) : (
+            <p className="text-muted-foreground">
+              Unsealed copy. It has no verification code, so a third party cannot confirm it.
+            </p>
+          )}
+        </footer>
+      </article>
     </div>
   )
 }

@@ -23,6 +23,9 @@ import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Seal } from '@/components/academic/seal'
+
+const LOGO_DIGEST = '3f8a1c5e7b2d9046a1c3e5f70918273645546372819abcde0f1e2d3c4b5a6978'
 
 interface NavItem {
   href: string
@@ -70,63 +73,56 @@ export function Sidebar({ role, userName = 'User' }: SidebarProps) {
     router.refresh()
   }
 
-  const NavContent = () => (
+  // A plain element, not a nested component: that would remount on every render.
+  const navContent = (
     <>
       {/* Logo */}
       <div className="p-6 border-b border-sidebar-border">
         <Link href="/" className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center">
-            <Shield className="w-6 h-6 text-white" />
-          </div>
-          <span className="text-lg font-semibold text-sidebar-foreground">ResultChain</span>
+          <Seal digest={LOGO_DIGEST} className="size-10 [&_path]:stroke-[1.6] text-sidebar-ring" />
+          <span className="display text-lg font-bold text-sidebar-foreground">ResultChain</span>
         </Link>
       </div>
 
       {/* User Info */}
       <div className="p-6 border-b border-sidebar-border">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-full bg-sidebar-accent flex items-center justify-center">
             {role === 'student' ? (
-              <GraduationCap className="w-5 h-5 text-primary" />
+              <GraduationCap className="w-5 h-5 text-sidebar-ring" />
             ) : role === 'lecturer' ? (
-              <BookOpen className="w-5 h-5 text-primary" />
+              <BookOpen className="w-5 h-5 text-sidebar-ring" />
             ) : (
-              <Shield className="w-5 h-5 text-primary" />
+              <Shield className="w-5 h-5 text-sidebar-ring" />
             )}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-sidebar-foreground truncate">{userName}</p>
-            <p className="text-xs text-muted-foreground capitalize">{role}</p>
+            <p className="text-xs text-sidebar-foreground/70 capitalize">{role}</p>
           </div>
         </div>
       </div>
 
       {/* Navigation */}
       <nav className="flex-1 p-4">
-        <ul className="space-y-2">
+        <ul className="space-y-1">
           {navItems.map((item) => {
             const isActive = pathname === item.href
             return (
               <li key={item.href}>
                 <Link
                   href={item.href}
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => setIsMobileMenuOpen(false)}
                   className={cn(
-                    'flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all',
+                    'flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all',
                     isActive
                       ? 'bg-sidebar-primary text-sidebar-primary-foreground'
-                      : 'text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent'
+                      : 'text-sidebar-foreground/75 hover:text-sidebar-foreground hover:bg-sidebar-accent'
                   )}
                 >
                   <item.icon className="w-5 h-5" />
                   {item.label}
-                  {isActive && (
-                    <motion.div
-                      layoutId="activeNav"
-                      className="absolute right-0 w-1 h-6 bg-primary rounded-l-full"
-                      transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                    />
-                  )}
                 </Link>
               </li>
             )
@@ -138,7 +134,7 @@ export function Sidebar({ role, userName = 'User' }: SidebarProps) {
       <div className="p-4 border-t border-sidebar-border">
         <button
           onClick={handleLogout}
-          className="flex items-center gap-3 px-4 py-3 w-full rounded-xl text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+          className="flex items-center gap-3 px-4 py-3 w-full rounded-lg text-sm font-medium text-sidebar-foreground/75 hover:text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
         >
           <LogOut className="w-5 h-5" />
           Sign Out
@@ -151,21 +147,20 @@ export function Sidebar({ role, userName = 'User' }: SidebarProps) {
     <>
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col w-64 bg-sidebar border-r border-sidebar-border fixed inset-y-0 left-0 z-40">
-        <NavContent />
+        {navContent}
       </aside>
 
       {/* Mobile Header */}
-      <header className="lg:hidden fixed top-0 left-0 right-0 h-16 bg-sidebar border-b border-sidebar-border z-40 flex items-center px-4">
+      <header className="app-header lg:hidden fixed top-0 left-0 right-0 h-16 bg-sidebar border-b border-sidebar-border z-40 flex items-center px-4">
         <button
           onClick={() => setIsMobileMenuOpen(true)}
+          aria-label="Open menu"
           className="p-2 rounded-lg hover:bg-sidebar-accent transition-colors"
         >
           <Menu className="w-6 h-6 text-sidebar-foreground" />
         </button>
         <div className="flex items-center gap-2 ml-4">
-          <div className="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center">
-            <Shield className="w-5 h-5 text-white" />
-          </div>
+          <Seal digest={LOGO_DIGEST} className="size-8 [&_path]:stroke-[1.6] text-sidebar-ring" />
           <span className="font-semibold text-sidebar-foreground">ResultChain</span>
         </div>
       </header>
@@ -183,6 +178,7 @@ export function Sidebar({ role, userName = 'User' }: SidebarProps) {
 
       {/* Mobile Menu */}
       <motion.aside
+        inert={!isMobileMenuOpen}
         initial={{ x: '-100%' }}
         animate={{ x: isMobileMenuOpen ? 0 : '-100%' }}
         transition={{ type: 'spring', stiffness: 300, damping: 30 }}
@@ -192,11 +188,12 @@ export function Sidebar({ role, userName = 'User' }: SidebarProps) {
           variant="ghost"
           size="icon"
           onClick={() => setIsMobileMenuOpen(false)}
+          aria-label="Close menu"
           className="absolute top-4 right-4 text-sidebar-foreground"
         >
           <X className="w-5 h-5" />
         </Button>
-        <NavContent />
+        {navContent}
       </motion.aside>
     </>
   )

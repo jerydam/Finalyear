@@ -4,52 +4,51 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Deep Space Dark Theme - Fintech Aesthetic */
-  --background: #0B0E14;
-  --foreground: #F8FAFC;
-  --card: #151A23;
-  --card-foreground: #F8FAFC;
-  --popover: #151A23;
-  --popover-foreground: #F8FAFC;
-  --primary: #6366F1;
+  /* Certificate paper, banknote green, and stamp red for anything that fails. */
+  --background: #EDF2F0;
+  --foreground: #12231F;
+  --card: #FFFFFF;
+  --card-foreground: #12231F;
+  --popover: #FFFFFF;
+  --popover-foreground: #12231F;
+  --primary: #0B6352;
   --primary-foreground: #FFFFFF;
-  --secondary: #1E2530;
-  --secondary-foreground: #F8FAFC;
-  --muted: #1E2530;
-  --muted-foreground: #94A3B8;
-  --accent: #6366F1;
-  --accent-foreground: #FFFFFF;
-  --destructive: #F43F5E;
+  --secondary: #E3EBE8;
+  --secondary-foreground: #12231F;
+  --muted: #E3EBE8;
+  --muted-foreground: #50645E;
+  --accent: #DCE9E4;
+  --accent-foreground: #0A4F42;
+  --destructive: #B93422;
   --destructive-foreground: #FFFFFF;
-  --border: #2A3241;
-  --input: #1E2530;
-  --ring: #6366F1;
-  --chart-1: #6366F1;
-  --chart-2: #10B981;
-  --chart-3: #F59E0B;
-  --chart-4: #8B5CF6;
-  --chart-5: #EC4899;
-  --radius: 0.75rem;
-  --sidebar: #0F1318;
-  --sidebar-foreground: #F8FAFC;
-  --sidebar-primary: #6366F1;
+  --border: #CEDAD5;
+  --input: #B4C5BE;
+  --ring: #0B6352;
+  --chart-1: #0A8066;
+  --chart-2: #7A5BC0;
+  --chart-3: #B7651B;
+  --chart-4: #2F6DB5;
+  --chart-5: #B93422;
+  --radius: 0.625rem;
+  --sidebar: #0A2E27;
+  --sidebar-foreground: #EAF3EF;
+  --sidebar-primary: #17564A;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #1E2530;
-  --sidebar-accent-foreground: #F8FAFC;
-  --sidebar-border: #2A3241;
-  --sidebar-ring: #6366F1;
-  
-  /* Custom Colors */
-  --success: #10B981;
-  --warning: #F59E0B;
-  --info: #3B82F6;
-  --surface: #151A23;
-  --surface-hover: #1E2530;
+  --sidebar-accent: #113E35;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: #1B4A40;
+  --sidebar-ring: #8FCDBB;
+  --success: #0B7A63;
+  --warning: #8A5A00;
+  --info: #2F6DB5;
+  --surface: #FFFFFF;
+  --surface-hover: #F4F8F6;
 }
 
 @theme inline {
-  --font-sans: 'Inter', 'Inter Fallback', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Geist Mono', monospace;
+  --font-sans: var(--font-public-sans), system-ui, sans-serif;
+  --font-display: var(--font-archivo), var(--font-public-sans), sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -100,111 +99,80 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    font-stretch: 112%;
+    letter-spacing: -0.015em;
+  }
+  a:focus-visible,
+  button:focus-visible,
+  input[type='range']:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  input[type='range'] {
+    accent-color: var(--primary);
+  }
 }
 
 @layer utilities {
-  /* Glassmorphism */
-  .glass {
-    @apply bg-[#151A23]/70 backdrop-blur-md border border-white/10;
+  .panel {
+    @apply bg-card border border-border;
   }
-  
-  .glass-subtle {
-    @apply bg-[#151A23]/50 backdrop-blur-sm border border-white/5;
+
+  .display {
+    font-family: var(--font-display);
+    font-stretch: 112%;
+    letter-spacing: -0.02em;
   }
-  
-  /* Gradient backgrounds */
-  .gradient-primary {
-    background: linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%);
-  }
-  
-  .gradient-success {
-    background: linear-gradient(135deg, #10B981 0%, #059669 100%);
-  }
-  
-  /* Glow effects */
-  .glow-primary {
-    box-shadow: 0 0 20px rgba(99, 102, 241, 0.3);
-  }
-  
-  .glow-success {
-    box-shadow: 0 0 20px rgba(16, 185, 129, 0.3);
-  }
-  
-  /* Text gradients */
-  .text-gradient-primary {
-    @apply bg-clip-text text-transparent;
-    background-image: linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%);
-  }
-  
-  /* Scrollbar styling */
-  .scrollbar-thin::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  
-  .scrollbar-thin::-webkit-scrollbar-track {
-    background: #0B0E14;
-  }
-  
-  .scrollbar-thin::-webkit-scrollbar-thumb {
-    background: #2A3241;
-    border-radius: 3px;
-  }
-  
-  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    background: #3B4657;
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
   }
 }
 
 /* ── Print ────────────────────────────────────────────────────────────────────
-   Used by the student transcript's "Download PDF" button, which prints the
-   real record via the browser's Save-as-PDF. Strips app chrome and forces
-   light-on-white so the output is legible on paper. */
+   The transcript's "Print or save as PDF" button prints the real record through
+   the browser. Everything except the document sheet is dropped. */
 @media print {
-  /* Navigation shell lives outside the printed document. */
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
   aside,
-  header,
+  header.app-header,
   nav,
-  .print\:hidden {
+  [data-sonner-toaster] {
     display: none !important;
   }
 
-  /* The dashboard layout offsets content for the fixed sidebar. */
-  main {
+  main,
+  main > div,
+  main > div > div {
     padding: 0 !important;
+    min-height: 0 !important;
   }
 
   html,
-  body {
+  body,
+  .min-h-screen {
     background: #ffffff !important;
-    color: #000000 !important;
   }
 
-  /* Glass panels rely on translucency and blur that print as muddy grey. */
-  .glass {
-    background: #ffffff !important;
-    backdrop-filter: none !important;
-    border: 1px solid #d4d4d8 !important;
-    box-shadow: none !important;
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
-  .glow-primary,
-  .gradient-primary {
-    box-shadow: none !important;
+  .panel {
+    border: 0 !important;
   }
 
-  /* Gradient-clipped text renders as invisible in most print pipelines. */
-  .text-gradient-primary {
-    background: none !important;
-    -webkit-background-clip: border-box !important;
-    background-clip: border-box !important;
-    -webkit-text-fill-color: #000000 !important;
-    color: #000000 !important;
-  }
-
-  /* Keep each semester block from splitting across pages. */
-  table,
-  .glass {
+  tr {
     break-inside: avoid;
   }
 }

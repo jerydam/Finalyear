@@ -37,9 +37,8 @@ async def get_current_user(
     """
     Validates the incoming Supabase JWT and returns the decoded payload.
 
-    The payload contains standard claims (sub, exp, iat, email) plus any
-    custom claims stored under `user_metadata` or `app_metadata`, including
-    the `role` field expected by this system.
+    The payload contains standard claims (sub, exp, iat, email) plus the
+    `role` this system expects under `app_metadata`.
 
     Supports both signing schemes Supabase projects may use: the legacy
     shared HS256 secret (`SUPABASE_JWT_SECRET`) and the newer per-project
@@ -81,13 +80,12 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Supabase stores custom user attributes inside `app_metadata` or
-    # `user_metadata` depending on how your auth hooks are configured.
-    # We check both, with `app_metadata` taking precedence (server-authoritative).
+    # The role is read from `app_metadata` only. That field can be written solely
+    # with the service-role key, whereas `user_metadata` is editable by the user
+    # themselves through the Supabase client, so honouring a role found there
+    # would let anyone promote themselves to admin.
     app_meta: dict = payload.get("app_metadata") or {}
-    user_meta: dict = payload.get("user_metadata") or {}
-
-    role: str | None = app_meta.get("role") or user_meta.get("role")
+    role: str | None = app_meta.get("role")
 
     return {
         "id": payload.get("sub"),

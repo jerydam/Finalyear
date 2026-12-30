@@ -76,7 +76,7 @@ export default function AdminApprovalsPage() {
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <AlertCircle className="w-8 h-8 text-rose-500" />
+        <AlertCircle className="w-8 h-8 text-rose-800" />
         <p className="text-muted-foreground text-sm">{error}</p>
       </div>
     )
@@ -85,7 +85,6 @@ export default function AdminApprovalsPage() {
   return (
     <div className="space-y-8 max-w-5xl">
       <div>
-        <p className="text-xs font-semibold text-primary uppercase tracking-widest mb-1">Admin Portal</p>
         <h1 className="text-3xl font-bold text-foreground">Result Approvals</h1>
         <p className="text-muted-foreground mt-1 text-sm">
           Grades submitted by lecturers stay hidden from students until approved here
@@ -93,8 +92,8 @@ export default function AdminApprovalsPage() {
       </div>
 
       {pending.length === 0 ? (
-        <div className="glass rounded-2xl p-12 text-center">
-          <div className="w-14 h-14 rounded-2xl bg-secondary mx-auto flex items-center justify-center mb-4">
+        <div className="panel rounded-xl p-12 text-center">
+          <div className="w-14 h-14 rounded-xl bg-secondary mx-auto flex items-center justify-center mb-4">
             <CheckSquare className="w-7 h-7 text-muted-foreground" />
           </div>
           <h3 className="font-semibold text-foreground mb-2">Nothing awaiting approval</h3>
@@ -109,11 +108,11 @@ export default function AdminApprovalsPage() {
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          className="glass rounded-2xl p-5 border-emerald-500/20"
+          className="panel rounded-xl p-5 border-emerald-500/20"
         >
           <div className="flex items-start gap-4">
             <div className="w-11 h-11 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5 text-emerald-400" />
+              <ShieldCheck className="w-5 h-5 text-emerald-800" />
             </div>
             <div className="min-w-0">
               <p className="font-semibold text-foreground text-sm mb-1">
@@ -148,10 +147,10 @@ export default function AdminApprovalsPage() {
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.05 }}
-                className="glass rounded-2xl p-6 flex items-center justify-between gap-4"
+                className="panel rounded-xl p-6 flex items-center justify-between gap-4"
               >
                 <div className="flex items-start gap-4">
-                  <div className="w-11 h-11 rounded-xl flex items-center justify-center bg-amber-500/10 text-amber-400 shrink-0">
+                  <div className="w-11 h-11 rounded-xl flex items-center justify-center bg-amber-500/10 text-amber-800 shrink-0">
                     <Clock className="w-5 h-5" />
                   </div>
                   <div>

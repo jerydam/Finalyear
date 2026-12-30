@@ -1,12 +1,19 @@
 import type { Metadata, Viewport } from 'next'
-import { Inter, JetBrains_Mono } from 'next/font/google'
+import { Archivo, JetBrains_Mono, Public_Sans } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { Toaster } from 'sonner'
+import { MotionProvider } from '@/components/motion-provider'
 import './globals.css'
 
-const inter = Inter({ 
+const publicSans = Public_Sans({
   subsets: ['latin'],
-  variable: '--font-inter',
+  variable: '--font-public-sans',
+})
+
+const archivo = Archivo({
+  subsets: ['latin'],
+  axes: ['wdth'],
+  variable: '--font-archivo',
 })
 
 const jetbrainsMono = JetBrains_Mono({ 
@@ -17,7 +24,6 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: 'ResultChain | Secure Academic Records',
   description: 'Cryptographically secured student result management system with verifiable transcripts',
-  generator: 'v0.app',
   icons: {
     icon: [
       {
@@ -38,8 +44,8 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#0B0E14',
-  colorScheme: 'dark',
+  themeColor: '#0A2E27',
+  colorScheme: 'light',
 }
 
 export default function RootLayout({
@@ -48,19 +54,13 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className="dark bg-[#0B0E14]">
-      <body className={`${inter.variable} ${jetbrainsMono.variable} font-sans antialiased min-h-screen`}>
-        {children}
+    <html lang="en" className="bg-background">
+      <body className={`${publicSans.variable} ${archivo.variable} ${jetbrainsMono.variable} font-sans antialiased min-h-screen`}>
+        <MotionProvider>{children}</MotionProvider>
         <Toaster 
-          theme="dark" 
+          theme="light"
           position="top-right"
-          toastOptions={{
-            style: {
-              background: '#151A23',
-              border: '1px solid #2A3241',
-              color: '#F8FAFC',
-            },
-          }}
+          richColors
         />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>

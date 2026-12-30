@@ -107,14 +107,13 @@ export default function AdminStudentsPage() {
   return (
     <div className="space-y-8 max-w-6xl">
       <div>
-        <p className="text-xs font-semibold text-primary uppercase tracking-widest mb-1">Admin Portal</p>
         <h1 className="text-3xl font-bold text-foreground">Students</h1>
         <p className="text-muted-foreground mt-1 text-sm">
           Bulk-upload the student roster — accounts are created immediately and login credentials are emailed automatically
         </p>
       </div>
 
-      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-2xl p-6 space-y-4">
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="panel rounded-xl p-6 space-y-4">
         <h2 className="font-semibold text-foreground flex items-center gap-2">
           <GraduationCap className="w-4 h-4" /> Bulk Roster Upload
         </h2>
@@ -140,7 +139,7 @@ export default function AdminStudentsPage() {
 
         {uploadResult && uploadResult.manual_handoff.length > 0 && (
           <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 space-y-3">
-            <p className="text-xs font-semibold text-amber-400 uppercase tracking-wider">
+            <p className="text-xs font-semibold text-amber-800 uppercase tracking-wider">
               Manual Hand-off Required ({uploadResult.manual_handoff.length}) — shown once, copy now
             </p>
             <div className="overflow-x-auto">
@@ -180,11 +179,11 @@ export default function AdminStudentsPage() {
 
       {error ? (
         <div className="flex flex-col items-center justify-center min-h-[30vh] gap-4">
-          <AlertCircle className="w-8 h-8 text-rose-500" />
+          <AlertCircle className="w-8 h-8 text-rose-800" />
           <p className="text-muted-foreground text-sm">{error}</p>
         </div>
       ) : (
-        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-2xl overflow-hidden">
+        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="panel rounded-xl overflow-hidden">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -208,11 +207,11 @@ export default function AdminStudentsPage() {
                     <TableCell>{s.level || '—'}</TableCell>
                     <TableCell>
                       {s.credentials_email_sent ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-400 text-xs">
+                        <span className="inline-flex items-center gap-1 text-emerald-800 text-xs">
                           <CheckCircle2 className="w-3.5 h-3.5" /> Emailed
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-amber-400 text-xs">
+                        <span className="inline-flex items-center gap-1 text-amber-800 text-xs">
                           <Mail className="w-3.5 h-3.5" /> Not sent
                         </span>
                       )}

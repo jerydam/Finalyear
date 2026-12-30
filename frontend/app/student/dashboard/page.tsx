@@ -1,260 +1,181 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
-import { TrendingUp, BookOpen, Award, Target, Loader2, AlertCircle, ArrowRight, CheckCircle2, Clock } from 'lucide-react'
-import { toast } from 'sonner'
-import { createClient } from '@/lib/supabase/client'
-import { api, errorMessage, type StudentResultsResponse } from '@/lib/api'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { ArrowRight, BookOpen, ShieldCheck } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { createClient } from '@/lib/supabase/client'
+import { api, errorMessage, type ResultRecord, type SemesterResult, type StudentResultsResponse } from '@/lib/api'
+import { GRADE_SCALE, classify, gpaTrend, isPass, nextClass, qualityPoints } from '@/lib/academics'
+import { ClassLadder } from '@/components/academic/class-ladder'
+import { ClassPlanner } from '@/components/academic/class-planner'
+import { GpaChart } from '@/components/academic/gpa-chart'
+import { GradeMark } from '@/components/academic/grade-mark'
+import { PageError, PageLoading } from '@/components/academic/page-state'
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-function getGradeColor(grade: string): string {
-  switch (grade) {
-    case 'A': return 'bg-emerald-500/10 text-emerald-400'
-    case 'B': return 'bg-blue-500/10 text-blue-400'
-    case 'C': return 'bg-amber-500/10 text-amber-400'
-    case 'D': return 'bg-orange-500/10 text-orange-400'
-    default: return 'bg-rose-500/10 text-rose-400'
+/** Plain-language observations, each computed from the published record. */
+function insights(semesters: SemesterResult[], results: ResultRecord[]): { title: string; detail: string }[] {
+  const notes: { title: string; detail: string }[] = []
+  const latest = semesters[semesters.length - 1]
+  const previous = semesters[semesters.length - 2]
+
+  if (previous) {
+    const change = latest.gpa - previous.gpa
+    notes.push({
+      title: Math.abs(change) < 0.005 ? 'Your GPA held steady' : `Your GPA ${change > 0 ? 'rose' : 'fell'} by ${Math.abs(change).toFixed(2)}`,
+      detail: `${previous.gpa.toFixed(2)} to ${latest.gpa.toFixed(2)} since the previous semester.`,
+    })
   }
-}
 
-function getClassification(gpa: number): { label: string; color: string } {
-  if (gpa >= 4.5) return { label: 'First Class', color: 'text-emerald-400' }
-  if (gpa >= 3.5) return { label: '2nd Class Upper', color: 'text-blue-400' }
-  if (gpa >= 2.4) return { label: '2nd Class Lower', color: 'text-amber-400' }
-  if (gpa >= 1.5) return { label: 'Third Class', color: 'text-orange-400' }
-  return { label: 'Pass', color: 'text-muted-foreground' }
-}
+  const best = results.reduce((a, b) => (b.score > a.score ? b : a))
+  notes.push({ title: `${best.course_code} is your best score`, detail: `${best.course_title}, ${best.score.toFixed(0)} marks.` })
 
-// ─── Stat Card ────────────────────────────────────────────────────────────────
-function StatCard({
-  title,
-  value,
-  sub,
-  icon: Icon,
-  accent,
-}: {
-  title: string
-  value: string | number
-  sub?: string
-  icon: React.ElementType
-  accent: string
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="glass rounded-2xl p-6"
-    >
-      <div className={`w-11 h-11 rounded-xl flex items-center justify-center mb-4 ${accent}`}>
-        <Icon className="w-5 h-5" />
-      </div>
-      <p className="text-sm text-muted-foreground mb-1">{title}</p>
-      <p className="text-3xl font-bold text-foreground">{value}</p>
-      {sub && <p className="text-xs text-muted-foreground mt-1">{sub}</p>}
-    </motion.div>
+  const failed = results.filter(r => !isPass(r.letter_grade))
+  notes.push(
+    failed.length > 0
+      ? {
+          title: `${failed.length} course${failed.length > 1 ? 's' : ''} graded F`,
+          detail: `${failed.map(r => r.course_code).join(', ')}. Confirm with your department whether to retake.`,
+        }
+      : { title: 'No failed courses', detail: `All ${results.length} courses earned grade points.` }
   )
+  return notes
 }
 
-// ─── Main Dashboard ───────────────────────────────────────────────────────────
 export default function StudentDashboard() {
   const [data, setData] = useState<StudentResultsResponse | null>(null)
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [userName, setUserName] = useState<string>('')
+  const [userName, setUserName] = useState('')
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const supabase = createClient()
-        const { data: { session } } = await supabase.auth.getSession()
+        const { data: { session } } = await createClient().auth.getSession()
         setUserName(session?.user.user_metadata?.full_name || session?.user.email || 'Student')
-
         setData(await api.get<StudentResultsResponse>('/api/student/results'))
       } catch (err: unknown) {
         const message = errorMessage(err, 'Failed to load dashboard')
         setError(message)
         toast.error(message)
-      } finally {
-        setLoading(false)
       }
     }
-
     fetchData()
   }, [])
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <Loader2 className="w-10 h-10 animate-spin text-primary" />
-        <p className="text-muted-foreground text-sm">Loading your dashboard…</p>
-      </div>
-    )
-  }
+  if (error) return <PageError title="Could not load your dashboard" detail={error} />
+  if (!data) return <PageLoading label="Loading your dashboard…" />
 
-  if (error) {
+  const results = data.semesters.flatMap(s => s.results)
+
+  if (results.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <div className="w-16 h-16 rounded-2xl bg-rose-500/10 flex items-center justify-center">
-          <AlertCircle className="w-8 h-8 text-rose-500" />
+      <div className="max-w-6xl space-y-6">
+        <h1 className="text-3xl font-bold">Hello, {userName}</h1>
+        <div className="panel rounded-xl p-10 text-center">
+          <BookOpen className="mx-auto mb-4 size-8 text-muted-foreground" />
+          <p className="font-semibold">No published results yet</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
+            Register your courses so grades can be matched to you once they are approved.
+          </p>
+          <Button asChild className="mt-5"><Link href="/student/register-courses">Register courses</Link></Button>
         </div>
-        <p className="text-foreground font-semibold">Failed to load dashboard</p>
-        <p className="text-muted-foreground text-sm">{error}</p>
       </div>
     )
   }
 
-  const allResults = data?.semesters.flatMap(s => s.results) ?? []
-  const classification = data ? getClassification(data.cgpa) : { label: '—', color: 'text-muted-foreground' }
-  const recentResults = allResults.slice(0, 5)
-  const passedCount = allResults.filter(r => !['D', 'E', 'F'].includes(r.letter_grade)).length
+  // The API returns semesters oldest first.
+  const latest = data.semesters[data.semesters.length - 1]
+  const standing = classify(data.cgpa)
+  const next = nextClass(data.cgpa)
+  const maxCount = Math.max(...GRADE_SCALE.map(g => results.filter(r => r.letter_grade === g.grade).length))
 
   return (
-    <div className="space-y-8 max-w-5xl">
-      {/* ── Header ── */}
-      <div>
-        <p className="text-xs font-semibold text-primary uppercase tracking-widest mb-1">Welcome back</p>
-        <h1 className="text-3xl font-bold text-foreground">{userName.split(' ')[0]}'s Dashboard</h1>
-        <p className="text-muted-foreground mt-1 text-sm">Your academic overview at a glance</p>
-      </div>
-
-      {/* ── Stats Grid ── */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Cumulative GPA"
-          value={data?.cgpa.toFixed(2) ?? '—'}
-          sub="Out of 5.00"
-          icon={TrendingUp}
-          accent="bg-primary/10 text-primary"
-        />
-        <StatCard
-          title="Total Units"
-          value={data?.total_units ?? '—'}
-          sub="Credit hours earned"
-          icon={BookOpen}
-          accent="bg-blue-500/10 text-blue-400"
-        />
-        <StatCard
-          title="Courses Passed"
-          value={passedCount}
-          sub={`of ${allResults.length} total`}
-          icon={CheckCircle2}
-          accent="bg-emerald-500/10 text-emerald-400"
-        />
-        <StatCard
-          title="Classification"
-          value={classification.label}
-          sub="Based on CGPA"
-          icon={Award}
-          accent="bg-amber-500/10 text-amber-400"
-        />
-      </div>
-
-      {/* ── Recent Results ── */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-        className="glass rounded-2xl overflow-hidden"
-      >
-        <div className="flex items-center justify-between px-6 py-5 border-b border-border/50">
-          <div>
-            <h2 className="font-semibold text-foreground">Recent Results</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">Your latest course grades</p>
-          </div>
-          <Link
-            href="/student/results"
-            className="flex items-center gap-1.5 text-sm text-primary hover:underline"
-          >
-            View all
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+    <div className="max-w-6xl space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">Hello, {userName}</h1>
+          <p className="mt-1 text-muted-foreground">Results published up to {latest.session}, {latest.semester} Semester.</p>
         </div>
+        <Button asChild variant="outline">
+          <Link href="/student/transcript"><ShieldCheck /> Get verified transcript</Link>
+        </Button>
+      </div>
 
-        {recentResults.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="bg-secondary/30">
-                  <th className="text-left py-3 px-6 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Course</th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Title</th>
-                  <th className="text-center py-3 px-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Units</th>
-                  <th className="text-center py-3 px-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Score</th>
-                  <th className="text-center py-3 px-6 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Grade</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentResults.map((result, i) => (
-                  <motion.tr
-                    key={result.result_id}
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.3 + i * 0.06 }}
-                    className="border-t border-border/30 hover:bg-white/[0.02] transition-colors"
-                  >
-                    <td className="py-4 px-6">
-                      <span className="font-mono text-sm font-semibold text-foreground">{result.course_code}</span>
-                    </td>
-                    <td className="py-4 px-4 text-sm text-muted-foreground max-w-xs truncate">{result.course_title}</td>
-                    <td className="py-4 px-4 text-center text-sm text-foreground">{result.unit_load}</td>
-                    <td className="py-4 px-4 text-center">
-                      <span className="font-mono text-sm font-semibold text-foreground">{result.score.toFixed(1)}</span>
-                    </td>
-                    <td className="py-4 px-6 text-center">
-                      <span className={`inline-flex items-center justify-center w-9 h-9 rounded-xl text-sm font-bold ${getGradeColor(result.letter_grade)}`}>
-                        {result.letter_grade}
-                      </span>
-                    </td>
-                  </motion.tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="py-12 text-center">
-            <Clock className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
-            <p className="text-muted-foreground text-sm">No results available yet</p>
-          </div>
-        )}
-      </motion.div>
+      <section className="grid gap-8 rounded-xl bg-sidebar p-6 text-sidebar-foreground sm:p-8 lg:grid-cols-[auto_1fr] lg:items-center lg:gap-14">
+        <div>
+          <p className="text-sm text-sidebar-foreground/80">Cumulative GPA</p>
+          <p className="display text-7xl font-extrabold leading-none tabular-nums sm:text-8xl">{data.cgpa.toFixed(2)}</p>
+          <p className="mt-3 text-sm text-sidebar-foreground/80">{data.total_units} units across {results.length} courses</p>
+        </div>
+        <div>
+          <p className="mb-5 text-lg">
+            <strong>{standing.label}.</strong>{' '}
+            <span className="text-sidebar-foreground/80">
+              {next ? `${(next.min - data.cgpa).toFixed(2)} points below ${next.label}.` : 'The highest class of degree.'}
+            </span>
+          </p>
+          <ClassLadder cgpa={data.cgpa} />
+        </div>
+      </section>
 
-      {/* ── CGPA Progress ── */}
-      {data && (
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.35 }}
-          className="glass rounded-2xl p-6"
-        >
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="font-semibold text-foreground">Grade Distribution</h2>
-            <span className={`text-sm font-semibold ${classification.color}`}>{classification.label}</span>
-          </div>
+      <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+        <section className="panel min-w-0 rounded-xl p-6">
+          <h2 className="mb-4 text-lg font-bold">GPA by semester</h2>
+          <GpaChart data={gpaTrend(data.semesters)} />
+          <ul className="mt-6 grid gap-4 border-t pt-5 sm:grid-cols-3">
+            {insights(data.semesters, results).map(note => (
+              <li key={note.title}>
+                <p className="text-sm font-semibold">{note.title}</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">{note.detail}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <ClassPlanner points={qualityPoints(results)} units={data.total_units} cgpa={data.cgpa} />
+      </div>
 
-          <div className="space-y-3">
-            {['A', 'B', 'C', 'D', 'E', 'F'].map(grade => {
-              const count = allResults.filter(r => r.letter_grade === grade).length
-              const pct = allResults.length > 0 ? (count / allResults.length) * 100 : 0
-              const style = getGradeColor(grade)
-              return (
-                <div key={grade} className="flex items-center gap-3">
-                  <span className={`inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-bold shrink-0 ${style}`}>{grade}</span>
-                  <div className="flex-1 h-2 bg-secondary rounded-full overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${pct}%` }}
-                      transition={{ duration: 0.7, delay: 0.4 }}
-                      className="h-full gradient-primary rounded-full"
-                    />
-                  </div>
-                  <span className="text-xs text-muted-foreground w-8 text-right">{count}</span>
+      <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+        <section className="panel min-w-0 rounded-xl">
+          <div className="flex items-center justify-between gap-4 px-6 py-5">
+            <h2 className="text-lg font-bold">Latest semester</h2>
+            <Link href="/student/results" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+              All results <ArrowRight className="size-4" />
+            </Link>
+          </div>
+          <ul className="divide-y border-t">
+            {latest.results.map(r => (
+              <li key={r.result_id} className="flex items-center gap-4 px-6 py-3.5">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">{r.course_code}</p>
+                  <p className="truncate text-sm text-muted-foreground">{r.course_title}</p>
                 </div>
+                <span className="hidden text-sm text-muted-foreground sm:block">{r.unit_load} units</span>
+                <span className="w-10 text-right font-semibold tabular-nums">{r.score.toFixed(0)}</span>
+                <GradeMark grade={r.letter_grade} />
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="panel rounded-xl p-6">
+          <h2 className="mb-5 text-lg font-bold">Grades so far</h2>
+          <ul className="space-y-3">
+            {GRADE_SCALE.map(({ grade }) => {
+              const count = results.filter(r => r.letter_grade === grade).length
+              return (
+                <li key={grade} className="flex items-center gap-3 text-sm">
+                  <span className="w-4 font-semibold">{grade}</span>
+                  <div className="h-3 flex-1">
+                    <div className="h-full rounded-r bg-chart-1" style={{ width: `${(count / maxCount) * 100}%` }} />
+                  </div>
+                  <span className="w-5 text-right tabular-nums">{count}</span>
+                </li>
               )
             })}
-          </div>
-        </motion.div>
-      )}
+          </ul>
+        </section>
+      </div>
     </div>
   )
 }

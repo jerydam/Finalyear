@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { BookOpen, Users, FileText, Loader2, AlertCircle, ChevronRight } from 'lucide-react'
+import { BookOpen, FileText, Loader2, AlertCircle, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { api, errorMessage, type CourseRecord } from '@/lib/api'
@@ -19,7 +19,7 @@ function CourseCard({ course, index }: { course: CourseRecord; index: number }) 
     >
       <Link
         href={`/lecturer/course/${course.course_id}`}
-        className="block glass rounded-2xl p-6 hover:border-primary/30 transition-all group"
+        className="block panel rounded-xl p-6 hover:border-primary/30 transition-all group"
       >
         <div className="flex items-start justify-between mb-4">
           <div>
@@ -56,7 +56,7 @@ function StatCard({
     <motion.div
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      className="glass rounded-2xl p-6"
+      className="panel rounded-xl p-6"
     >
       <div className={`w-11 h-11 rounded-xl flex items-center justify-center mb-4 ${accent}`}>
         <Icon className="w-5 h-5" />
@@ -107,8 +107,8 @@ export default function LecturerDashboard() {
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <div className="w-16 h-16 rounded-2xl bg-rose-500/10 flex items-center justify-center">
-          <AlertCircle className="w-8 h-8 text-rose-500" />
+        <div className="w-16 h-16 rounded-xl bg-rose-500/10 flex items-center justify-center">
+          <AlertCircle className="w-8 h-8 text-rose-800" />
         </div>
         <p className="text-foreground font-semibold">Failed to load dashboard</p>
         <p className="text-muted-foreground text-sm">{error}</p>
@@ -122,13 +122,12 @@ export default function LecturerDashboard() {
     <div className="space-y-8 max-w-6xl">
       {/* ── Header ── */}
       <div>
-        <p className="text-xs font-semibold text-primary uppercase tracking-widest mb-1">Lecturer Portal</p>
         <h1 className="text-3xl font-bold text-foreground">Dashboard</h1>
         <p className="text-muted-foreground mt-1 text-sm">Manage your courses and submit student grades</p>
       </div>
 
       {/* ── Stats ── */}
-      <div className="grid sm:grid-cols-3 gap-4">
+      <div className="grid sm:grid-cols-2 gap-4">
         <StatCard
           title="Active Courses"
           value={courses.length}
@@ -141,14 +140,7 @@ export default function LecturerDashboard() {
           value={totalUnits}
           sub="Across all courses"
           icon={FileText}
-          accent="bg-blue-500/10 text-blue-400"
-        />
-        <StatCard
-          title="Grading Status"
-          value="Open"
-          sub="Submission period active"
-          icon={Users}
-          accent="bg-emerald-500/10 text-emerald-400"
+          accent="bg-sky-500/10 text-sky-800"
         />
       </div>
 
@@ -168,8 +160,8 @@ export default function LecturerDashboard() {
             ))}
           </div>
         ) : (
-          <div className="glass rounded-2xl p-12 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-secondary mx-auto flex items-center justify-center mb-4">
+          <div className="panel rounded-xl p-12 text-center">
+            <div className="w-14 h-14 rounded-xl bg-secondary mx-auto flex items-center justify-center mb-4">
               <BookOpen className="w-7 h-7 text-muted-foreground" />
             </div>
             <h3 className="font-semibold text-foreground mb-2">No courses assigned</h3>

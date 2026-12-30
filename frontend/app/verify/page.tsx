@@ -20,7 +20,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ApiError, api, errorMessage, type TranscriptVerificationResponse } from '@/lib/api'
+import { Seal } from '@/components/academic/seal'
 import { cn } from '@/lib/utils'
+
+const LOGO_DIGEST = '3f8a1c5e7b2d9046a1c3e5f70918273645546372819abcde0f1e2d3c4b5a6978'
 
 type VerificationState = 'idle' | 'loading' | 'success' | 'error'
 
@@ -70,21 +73,13 @@ export default function VerifyPage() {
 
   return (
     <div className="min-h-screen relative overflow-hidden">
-      {/* Background effects */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/4 right-1/4 w-96 h-96 bg-primary/10 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/3 left-1/4 w-80 h-80 bg-indigo-600/10 rounded-full blur-3xl" />
-      </div>
-
       {/* Navigation */}
       <nav className="relative z-10 border-b border-border/50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <Link href="/" className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center">
-                <Shield className="w-5 h-5 text-white" />
-              </div>
-              <span className="text-xl font-semibold text-foreground">ResultChain</span>
+              <Seal digest={LOGO_DIGEST} className="size-9 [&_path]:stroke-[1.6] text-primary" />
+              <span className="display text-lg font-bold">ResultChain</span>
             </Link>
             <Button asChild variant="outline">
               <Link href="/login">Sign In</Link>
@@ -106,15 +101,12 @@ export default function VerifyPage() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-12"
+          className="mb-10"
         >
-          <div className="w-16 h-16 rounded-2xl gradient-primary flex items-center justify-center mx-auto mb-6 glow-primary">
-            <Shield className="w-8 h-8 text-white" />
-          </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">
-            Verify Academic Records
+            Verify a transcript
           </h1>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto text-pretty">
+          <p className="text-lg text-muted-foreground max-w-2xl text-pretty">
             Enter the verification code from a transcript to confirm the record was issued by
             this institution and has not been altered since.
           </p>
@@ -127,7 +119,7 @@ export default function VerifyPage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
-              className="glass rounded-2xl p-6 sm:p-8 space-y-6"
+              className="panel rounded-xl p-6 sm:p-8 space-y-6"
             >
               <div className="space-y-2">
                 <Label htmlFor="hash" className="text-foreground">
@@ -142,7 +134,7 @@ export default function VerifyPage() {
                     onChange={(e) => setHashInput(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleVerify()}
                     placeholder="7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069"
-                    className="pl-11 h-12 bg-secondary border-border font-mono text-sm"
+                    className="pl-11 h-12 bg-card font-mono text-sm"
                   />
                 </div>
                 <p className="text-sm text-muted-foreground">
@@ -150,7 +142,7 @@ export default function VerifyPage() {
                   records cannot be looked up by name or matric number.
                 </p>
                 {trimmedHash !== '' && !isWellFormed && (
-                  <p className="text-sm text-amber-400">
+                  <p className="text-sm text-amber-800">
                     A verification code is exactly 64 hexadecimal characters.
                   </p>
                 )}
@@ -159,7 +151,7 @@ export default function VerifyPage() {
               <Button
                 onClick={handleVerify}
                 disabled={!isWellFormed}
-                className="w-full h-12 gradient-primary text-white border-0"
+                className="w-full h-12 bg-primary text-primary-foreground"
               >
                 <Search className="w-5 h-5 mr-2" />
                 Verify Record
@@ -173,7 +165,7 @@ export default function VerifyPage() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="glass rounded-2xl p-12 text-center"
+              className="panel rounded-xl p-12 text-center"
             >
               <Loader2 className="w-16 h-16 text-primary animate-spin mx-auto mb-6" />
               <h3 className="text-xl font-semibold text-foreground mb-2">Verifying Record</h3>
@@ -190,24 +182,24 @@ export default function VerifyPage() {
               className="space-y-6"
             >
               {/* Success Banner */}
-              <div className="glass rounded-2xl p-6 border-emerald-500/30 bg-emerald-500/5">
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-xl bg-emerald-500/20 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-8 h-8 text-emerald-500" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-semibold text-emerald-500 mb-1">
-                      Verification Successful
-                    </h3>
-                    <p className="text-muted-foreground">
-                      This record was issued by this institution and matches the code exactly.
+              <div className="panel rounded-xl p-6 ">
+                <div className="flex flex-wrap items-center gap-6">
+                  <Seal digest={result.digest} className="size-36 shrink-0 text-primary" />
+                  <div className="min-w-0 flex-1 basis-64">
+                    <h2 className="mb-2 flex items-center gap-2 text-2xl font-bold text-primary">
+                      <CheckCircle2 className="size-6 shrink-0" /> Genuine record
+                    </h2>
+                    <p>This institution issued this record, and it matches the code exactly.</p>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Compare this seal with the one printed on the transcript, then check that the
+                      grades below match it.
                     </p>
                   </div>
                 </div>
               </div>
 
               {/* Verification Details */}
-              <div className="glass rounded-2xl p-6">
+              <div className="panel rounded-xl p-6">
                 <h4 className="font-semibold text-foreground mb-4 flex items-center gap-2">
                   <Shield className="w-5 h-5 text-primary" />
                   Verification Details
@@ -232,7 +224,7 @@ export default function VerifyPage() {
                     )}
                   >
                     {result.chain_confirmed_at ? (
-                      <LinkIcon className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+                      <LinkIcon className="w-4 h-4 text-emerald-800 mt-0.5 shrink-0" />
                     ) : (
                       <Info className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
                     )}
@@ -272,7 +264,7 @@ export default function VerifyPage() {
               </div>
 
               {/* Student Information */}
-              <div className="glass rounded-2xl p-6">
+              <div className="panel rounded-xl p-6">
                 <h4 className="font-semibold text-foreground mb-4 flex items-center gap-2">
                   <User className="w-5 h-5 text-primary" />
                   Record Holder
@@ -292,7 +284,7 @@ export default function VerifyPage() {
               </div>
 
               {/* Academic Summary */}
-              <div className="glass rounded-2xl p-6">
+              <div className="panel rounded-xl p-6">
                 <h4 className="font-semibold text-foreground mb-4 flex items-center gap-2">
                   <GraduationCap className="w-5 h-5 text-primary" />
                   Attested Results
@@ -300,7 +292,7 @@ export default function VerifyPage() {
                 <div className="grid sm:grid-cols-3 gap-4 mb-6">
                   <div className="p-4 rounded-xl bg-primary/10 border border-primary/20 text-center">
                     <p className="text-sm text-muted-foreground mb-1">CGPA</p>
-                    <p className="text-3xl font-bold text-gradient-primary">
+                    <p className="text-3xl font-bold text-primary">
                       {result.cgpa.toFixed(2)}
                     </p>
                   </div>
@@ -318,10 +310,10 @@ export default function VerifyPage() {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="bg-secondary/30">
-                        <th className="text-left py-3 px-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Course</th>
-                        <th className="text-left py-3 px-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Term</th>
-                        <th className="text-center py-3 px-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Units</th>
-                        <th className="text-center py-3 px-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Grade</th>
+                        <th className="text-left py-3 px-4 text-xs font-semibold text-muted-foreground">Course</th>
+                        <th className="text-left py-3 px-4 text-xs font-semibold text-muted-foreground">Term</th>
+                        <th className="text-center py-3 px-4 text-xs font-semibold text-muted-foreground">Units</th>
+                        <th className="text-center py-3 px-4 text-xs font-semibold text-muted-foreground">Grade</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -361,7 +353,7 @@ export default function VerifyPage() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="glass rounded-2xl p-8 text-center border-destructive/30"
+              className="panel rounded-xl p-8 text-center border-destructive/30"
             >
               <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-6">
                 <XCircle className="w-10 h-10 text-destructive" />
@@ -388,7 +380,7 @@ export default function VerifyPage() {
             transition={{ delay: 0.2 }}
             className="mt-12"
           >
-            <h3 className="text-lg font-semibold text-foreground mb-4 text-center">
+            <h3 className="text-lg font-semibold text-foreground mb-4">
               How Verification Works
             </h3>
             <div className="grid sm:grid-cols-3 gap-6 text-left">

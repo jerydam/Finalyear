@@ -101,7 +101,6 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-8 max-w-6xl">
       <div>
-        <p className="text-xs font-semibold text-primary uppercase tracking-widest mb-1">Admin Portal</p>
         <h1 className="text-3xl font-bold text-foreground">Users</h1>
         <p className="text-muted-foreground mt-1 text-sm">Create and manage student and lecturer accounts</p>
       </div>
@@ -110,7 +109,7 @@ export default function AdminUsersPage() {
         onSubmit={handleCreate}
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
-        className="glass rounded-2xl p-6 space-y-4"
+        className="panel rounded-xl p-6 space-y-4"
       >
         <h2 className="font-semibold text-foreground flex items-center gap-2">
           <UserPlus className="w-4 h-4" /> Create Account
@@ -160,11 +159,11 @@ export default function AdminUsersPage() {
 
       {error ? (
         <div className="flex flex-col items-center justify-center min-h-[30vh] gap-4">
-          <AlertCircle className="w-8 h-8 text-rose-500" />
+          <AlertCircle className="w-8 h-8 text-rose-800" />
           <p className="text-muted-foreground text-sm">{error}</p>
         </div>
       ) : (
-        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-2xl overflow-hidden">
+        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="panel rounded-xl overflow-hidden">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -187,7 +186,7 @@ export default function AdminUsersPage() {
                     <TableCell>{u.department || '—'}</TableCell>
                     <TableCell>{u.matric_no || '—'}</TableCell>
                     <TableCell>
-                      <span className={u.is_active ? 'text-emerald-400' : 'text-rose-400'}>
+                      <span className={u.is_active ? 'text-emerald-800' : 'text-rose-800'}>
                         {u.is_active ? 'Active' : 'Deactivated'}
                       </span>
                     </TableCell>
