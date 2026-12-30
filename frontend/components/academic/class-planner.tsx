@@ -58,7 +58,7 @@ export function ClassPlanner({ points, units, cgpa }: { points: number; units: n
         ) : (
           <>
             You need an average GPA of{' '}
-            <strong className="text-lg tabular-nums text-primary">{neededLabel}</strong> over the next{' '}
+            <strong className="text-lg tabular-nums">{neededLabel}</strong> over the next{' '}
             {remaining} units for {goal.label}.
           </>
         )}

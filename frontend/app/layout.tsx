@@ -1,19 +1,18 @@
 import type { Metadata, Viewport } from 'next'
-import { Archivo, JetBrains_Mono, Public_Sans } from 'next/font/google'
+import { JetBrains_Mono, Red_Hat_Display, Red_Hat_Text } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { Toaster } from 'sonner'
 import { MotionProvider } from '@/components/motion-provider'
 import './globals.css'
 
-const publicSans = Public_Sans({
+const redHatText = Red_Hat_Text({
   subsets: ['latin'],
-  variable: '--font-public-sans',
+  variable: '--font-red-hat-text',
 })
 
-const archivo = Archivo({
+const redHatDisplay = Red_Hat_Display({
   subsets: ['latin'],
-  axes: ['wdth'],
-  variable: '--font-archivo',
+  variable: '--font-red-hat-display',
 })
 
 const jetbrainsMono = JetBrains_Mono({ 
@@ -22,17 +21,12 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'ResultChain | Secure Academic Records',
+  title: 'ResultChain | Student Result Management',
   description: 'Cryptographically secured student result management system with verifiable transcripts',
   icons: {
     icon: [
       {
         url: '/icon-light-32x32.png',
-        media: '(prefers-color-scheme: light)',
-      },
-      {
-        url: '/icon-dark-32x32.png',
-        media: '(prefers-color-scheme: dark)',
       },
       {
         url: '/icon.svg',
@@ -44,8 +38,8 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#0A2E27',
-  colorScheme: 'light',
+  themeColor: '#211D1A',
+  colorScheme: 'dark',
 }
 
 export default function RootLayout({
@@ -55,12 +49,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="bg-background">
-      <body className={`${publicSans.variable} ${archivo.variable} ${jetbrainsMono.variable} font-sans antialiased min-h-screen`}>
+      <body className={`${redHatText.variable} ${redHatDisplay.variable} ${jetbrainsMono.variable} font-sans antialiased min-h-screen`}>
         <MotionProvider>{children}</MotionProvider>
         <Toaster 
-          theme="light"
+          theme="dark"
           position="top-right"
-          richColors
+          toastOptions={{ style: { background: 'var(--popover)', color: 'var(--foreground)', borderColor: 'var(--gold)' } }}
         />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>

@@ -2,8 +2,13 @@
 
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Loader2, AlertCircle, Upload, GraduationCap, KeyRound, Copy, CheckCircle2, Mail } from 'lucide-react'
+import { Loader2, AlertCircle, Upload, GraduationCap, KeyRound, Copy } from 'lucide-react'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/page-header'
+import { PageLoading } from '@/components/academic/page-state'
+import { Pager, TableTools, usePages } from '@/components/data-tools'
+import { StatusPill } from '@/components/status-pill'
+import { Initials } from '@/components/initials'
 import {
   api,
   errorMessage,
@@ -27,6 +32,8 @@ export default function AdminStudentsPage() {
   const [error, setError] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
   const [uploadResult, setUploadResult] = useState<RosterUploadResponse | null>(null)
+  const [query, setQuery] = useState('')
+  const [levelFilter, setLevelFilter] = useState('all')
   const [resettingId, setResettingId] = useState<string | null>(null)
 
   const loadStudents = async () => {
@@ -95,32 +102,27 @@ export default function AdminStudentsPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <Loader2 className="w-10 h-10 animate-spin text-primary" />
-        <p className="text-muted-foreground text-sm">Loading students…</p>
-      </div>
-    )
-  }
+  const needle = query.trim().toLowerCase()
+  const levels = [...new Set(students.map(s => s.level).filter((l): l is string => !!l))].sort()
+  const paged = usePages(students.filter(s =>
+    (levelFilter === 'all' || s.level === levelFilter) &&
+    [s.full_name, s.email, s.matric_no ?? ''].some(v => v.toLowerCase().includes(needle))
+  ))
+
+  if (loading) return <PageLoading label="Loading students…" />
 
   return (
-    <div className="space-y-8 max-w-6xl">
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">Students</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Bulk-upload the student roster — accounts are created immediately and login credentials are emailed automatically
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title="Students" description="Upload a roster to create accounts, then manage sign-in details." />
 
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="panel rounded-xl p-6 space-y-4">
         <h2 className="font-semibold text-foreground flex items-center gap-2">
           <GraduationCap className="w-4 h-4" /> Bulk Roster Upload
         </h2>
         <p className="text-xs text-muted-foreground">
-          Upload a CSV, Excel, PDF, or Word file with columns: <code className="font-mono text-primary">matric_no</code>,{' '}
-          <code className="font-mono text-primary">full_name</code> (optionally <code className="font-mono text-primary">email</code>,{' '}
-          <code className="font-mono text-primary">department</code>, <code className="font-mono text-primary">level</code>).
+          Upload a CSV, Excel, PDF, or Word file with columns: <code className="font-mono text-foreground">matric_no</code>,{' '}
+          <code className="font-mono text-foreground">full_name</code> (optionally <code className="font-mono text-foreground">email</code>,{' '}
+          <code className="font-mono text-foreground">department</code>, <code className="font-mono text-foreground">level</code>).
           Each student gets an account and their password emailed automatically. Students with no email, or whose email fails
           to send, appear below — hand their password over in person (e.g. via ICT).
         </p>
@@ -131,15 +133,15 @@ export default function AdminStudentsPage() {
             onChange={handleUpload}
             className="hidden"
           />
-          <span className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border text-sm font-medium text-muted-foreground hover:text-foreground hover:border-primary/30 transition-all">
+          <span className="inline-flex items-center gap-2 h-9 px-4 rounded-lg border border-input bg-card text-sm font-semibold shadow-xs hover:bg-accent hover:text-accent-foreground transition-colors">
             {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
             {isUploading ? 'Uploading…' : 'Upload Roster'}
           </span>
         </label>
 
         {uploadResult && uploadResult.manual_handoff.length > 0 && (
-          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 space-y-3">
-            <p className="text-xs font-semibold text-amber-800 uppercase tracking-wider">
+          <div className="rounded-xl border border-gold/40 bg-gold/10 p-4 space-y-3">
+            <p className="text-xs font-semibold text-gold uppercase tracking-wider">
               Manual Hand-off Required ({uploadResult.manual_handoff.length}) — shown once, copy now
             </p>
             <div className="overflow-x-auto">
@@ -179,18 +181,25 @@ export default function AdminStudentsPage() {
 
       {error ? (
         <div className="flex flex-col items-center justify-center min-h-[30vh] gap-4">
-          <AlertCircle className="w-8 h-8 text-rose-800" />
+          <AlertCircle className="w-8 h-8 text-foreground" />
           <p className="text-muted-foreground text-sm">{error}</p>
         </div>
       ) : (
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="panel rounded-xl overflow-hidden">
+          <TableTools
+            query={query}
+            onQuery={setQuery}
+            placeholder="Search name, email or matric number"
+            value={levelFilter}
+            onValue={setLevelFilter}
+            options={[{ value: 'all', label: 'All levels' }, ...levels.map(l => ({ value: l, label: l }))]}
+          />
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Matric No.</TableHead>
                   <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
+                  <TableHead>Matric No.</TableHead>
                   <TableHead>Department</TableHead>
                   <TableHead>Level</TableHead>
                   <TableHead>Credentials</TableHead>
@@ -198,23 +207,24 @@ export default function AdminStudentsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {students.map(s => (
+                {paged.visible.map(s => (
                   <TableRow key={s.id}>
+                    <TableCell>
+                      <span className="flex items-center gap-3">
+                        <Initials name={s.full_name} />
+                        <span>
+                          <span className="block font-semibold">{s.full_name}</span>
+                          <span className="block text-xs text-muted-foreground">{s.email}</span>
+                        </span>
+                      </span>
+                    </TableCell>
                     <TableCell className="font-mono">{s.matric_no || '—'}</TableCell>
-                    <TableCell className="font-medium">{s.full_name}</TableCell>
-                    <TableCell className="text-xs">{s.email}</TableCell>
                     <TableCell>{s.department || '—'}</TableCell>
                     <TableCell>{s.level || '—'}</TableCell>
                     <TableCell>
-                      {s.credentials_email_sent ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-800 text-xs">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Emailed
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-amber-800 text-xs">
-                          <Mail className="w-3.5 h-3.5" /> Not sent
-                        </span>
-                      )}
+                      <StatusPill tone={s.credentials_email_sent ? 'good' : 'wait'}>
+                        {s.credentials_email_sent ? 'Emailed' : 'Not emailed'}
+                      </StatusPill>
                     </TableCell>
                     <TableCell className="text-right">
                       <Button
@@ -224,25 +234,26 @@ export default function AdminStudentsPage() {
                         disabled={resettingId === s.id}
                       >
                         {resettingId === s.id ? (
-                          <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                          <Loader2 className="w-4 h-4 animate-spin" />
                         ) : (
-                          <KeyRound className="w-4 h-4 mr-1.5" />
+                          <KeyRound className="w-4 h-4" />
                         )}
                         Reset Password
                       </Button>
                     </TableCell>
                   </TableRow>
                 ))}
-                {students.length === 0 && (
+                {paged.total === 0 && (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center text-muted-foreground text-sm py-8">
-                      No students uploaded yet.
+                    <TableCell colSpan={6} className="text-center text-muted-foreground text-sm py-8">
+                      {students.length === 0 ? 'No students uploaded yet.' : 'No students match.'}
                     </TableCell>
                   </TableRow>
                 )}
               </TableBody>
             </Table>
           </div>
+          <Pager {...paged} />
         </motion.div>
       )}
     </div>

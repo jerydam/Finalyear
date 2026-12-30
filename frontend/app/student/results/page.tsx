@@ -35,7 +35,7 @@ function SemesterSection({ semester, defaultOpen }: { semester: SemesterResult; 
         </div>
         <p className="text-right">
           <span className="block text-xs text-muted-foreground">GPA</span>
-          <span className="display text-2xl font-bold tabular-nums text-primary">{semester.gpa.toFixed(2)}</span>
+          <span className="display text-2xl font-bold tabular-nums">{semester.gpa.toFixed(2)}</span>
         </p>
         <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
       </summary>
@@ -94,10 +94,10 @@ export default function StudentResults() {
   const newestFirst = [...data.semesters].reverse()
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">My results</h1>
+          <h1 className="text-3xl font-extrabold">My results</h1>
           <p className="mt-1 text-muted-foreground">Every approved and published grade, newest first.</p>
         </div>
         <Button onClick={() => downloadCsv(data.semesters)} disabled={results.length === 0}>

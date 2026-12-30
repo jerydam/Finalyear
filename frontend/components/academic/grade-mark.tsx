@@ -1,23 +1,22 @@
 import { cn } from '@/lib/utils'
 
+/** Gold fades as the grade drops. F is solid white so it cannot be missed. */
 const TONES: Record<string, string> = {
-  A: 'bg-emerald-100 text-emerald-900',
-  B: 'bg-sky-100 text-sky-900',
-  C: 'bg-amber-100 text-amber-900',
-  D: 'bg-orange-100 text-orange-900',
-  E: 'bg-orange-200 text-orange-950',
-  F: 'bg-rose-100 text-rose-900',
+  A: 'bg-gold text-primary-foreground',
+  B: 'bg-gold/45 text-foreground',
+  C: 'bg-gold/20 text-foreground',
+  D: 'bg-secondary text-foreground',
+  E: 'border border-input text-foreground',
+  F: 'bg-foreground text-primary-foreground',
+}
+
+export function gradeTone(grade: string): string {
+  return TONES[grade] ?? 'bg-secondary text-muted-foreground'
 }
 
 export function GradeMark({ grade, className }: { grade: string; className?: string }) {
   return (
-    <span
-      className={cn(
-        'inline-flex size-8 items-center justify-center rounded-md text-sm font-bold',
-        TONES[grade] ?? 'bg-secondary text-muted-foreground',
-        className
-      )}
-    >
+    <span className={cn('inline-flex size-8 items-center justify-center rounded-md text-sm font-bold', gradeTone(grade), className)}>
       {grade}
     </span>
   )

@@ -7,6 +7,7 @@ import {
   GraduationCap, Loader2, Upload, Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/page-header'
 import {
   api,
   errorMessage,
@@ -64,8 +65,8 @@ function downloadCredentials(credentials: Credential[]) {
 
 function StepIcon({ state }: { state: StepState }) {
   if (state === 'running') return <Loader2 className="w-5 h-5 animate-spin text-primary" />
-  if (state === 'done') return <CheckCircle2 className="w-5 h-5 text-emerald-800" />
-  if (state === 'failed') return <AlertCircle className="w-5 h-5 text-rose-800" />
+  if (state === 'done') return <CheckCircle2 className="w-5 h-5 text-gold" />
+  if (state === 'failed') return <AlertCircle className="w-5 h-5 text-foreground" />
   return <Circle className="w-5 h-5 text-muted-foreground/40" />
 }
 
@@ -152,29 +153,24 @@ export default function AdminImportPage() {
   }
 
   return (
-    <div className="space-y-8 max-w-4xl">
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">Import Data</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Add lecturers, students and courses together from one Excel workbook
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title="Import data" description="Add lecturers, students and courses together from one Excel workbook." />
 
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="panel rounded-xl p-6 space-y-5">
         <div className="flex flex-wrap gap-3">
           <Button asChild variant="outline">
             <a href="/templates/import-template.xlsx" download>
-              <Download className="w-4 h-4 mr-2" /> Blank template
+              <Download className="w-4 h-4" /> Blank template
             </a>
           </Button>
           <Button asChild variant="outline">
             <a href="/templates/sample-data.xlsx" download>
-              <FileSpreadsheet className="w-4 h-4 mr-2" /> Sample data
+              <FileSpreadsheet className="w-4 h-4" /> Sample data
             </a>
           </Button>
           <label className={running ? 'pointer-events-none opacity-60' : 'cursor-pointer'}>
             <input type="file" accept=".xlsx" onChange={handleFile} disabled={running} className="peer sr-only" />
-            <span className="inline-flex items-center gap-2 h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2">
+            <span className="inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2">
               {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
               {running ? 'Importing…' : 'Upload workbook'}
             </span>
@@ -200,7 +196,7 @@ export default function AdminImportPage() {
                   {step.summary ?? (step.state === 'running' ? 'Working…' : `Columns: ${columns}`)}
                 </p>
                 {step.problems && step.problems.length > 0 && (
-                  <ul className="mt-2 space-y-1 text-xs text-rose-800 max-h-48 overflow-y-auto">
+                  <ul className="mt-2 space-y-1 text-xs text-foreground max-h-48 overflow-y-auto">
                     {step.problems.map((p, i) => <li key={i} className="break-words">{p}</li>)}
                   </ul>
                 )}
@@ -211,14 +207,14 @@ export default function AdminImportPage() {
       </div>
 
       {credentials.length > 0 && (
-        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-6 space-y-3">
-          <p className="font-semibold text-amber-800">{credentials.length} login details to hand out</p>
+        <div className="rounded-xl border border-gold/40 bg-gold/10 p-6 space-y-3">
+          <p className="font-semibold text-gold">{credentials.length} login details to hand out</p>
           <p className="text-sm text-muted-foreground">
             These passwords were not emailed and are shown only once. Download them before leaving this page, and keep the
             file private.
           </p>
           <Button onClick={() => { downloadCredentials(credentials); setSaved(true) }}>
-            <Download className="w-4 h-4 mr-2" /> Download login details
+            <Download className="w-4 h-4" /> Download login details
           </Button>
         </div>
       )}

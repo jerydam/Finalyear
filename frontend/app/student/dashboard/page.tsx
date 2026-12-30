@@ -12,6 +12,7 @@ import { ClassLadder } from '@/components/academic/class-ladder'
 import { ClassPlanner } from '@/components/academic/class-planner'
 import { GpaChart } from '@/components/academic/gpa-chart'
 import { GradeMark } from '@/components/academic/grade-mark'
+import { GearArt } from '@/components/gear-art'
 import { PageError, PageLoading } from '@/components/academic/page-state'
 
 /** Plain-language observations, each computed from the published record. */
@@ -70,8 +71,8 @@ export default function StudentDashboard() {
 
   if (results.length === 0) {
     return (
-      <div className="max-w-6xl space-y-6">
-        <h1 className="text-3xl font-bold">Hello, {userName}</h1>
+      <div className="space-y-6">
+        <h1 className="text-3xl font-extrabold">Hello, {userName}</h1>
         <div className="panel rounded-xl p-10 text-center">
           <BookOpen className="mx-auto mb-4 size-8 text-muted-foreground" />
           <p className="font-semibold">No published results yet</p>
@@ -91,10 +92,10 @@ export default function StudentDashboard() {
   const maxCount = Math.max(...GRADE_SCALE.map(g => results.filter(r => r.letter_grade === g.grade).length))
 
   return (
-    <div className="max-w-6xl space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Hello, {userName}</h1>
+          <h1 className="text-3xl font-extrabold">Hello, {userName}</h1>
           <p className="mt-1 text-muted-foreground">Results published up to {latest.session}, {latest.semester} Semester.</p>
         </div>
         <Button asChild variant="outline">
@@ -102,10 +103,11 @@ export default function StudentDashboard() {
         </Button>
       </div>
 
-      <section className="grid gap-8 rounded-xl bg-sidebar p-6 text-sidebar-foreground sm:p-8 lg:grid-cols-[auto_1fr] lg:items-center lg:gap-14">
+      <section className="relative isolate grid gap-8 overflow-hidden rounded-2xl border border-gold/50 bg-sidebar p-6 text-sidebar-foreground sm:p-10 lg:grid-cols-[auto_1fr] lg:items-center lg:gap-14">
+        <GearArt className="pointer-events-none absolute -right-24 -top-32 -z-10 size-[30rem] text-sidebar-ring/10 lg:text-sidebar-ring/20" />
         <div>
           <p className="text-sm text-sidebar-foreground/80">Cumulative GPA</p>
-          <p className="display text-7xl font-extrabold leading-none tabular-nums sm:text-8xl">{data.cgpa.toFixed(2)}</p>
+          <p className="display text-7xl font-black leading-none tabular-nums">{data.cgpa.toFixed(2)}</p>
           <p className="mt-3 text-sm text-sidebar-foreground/80">{data.total_units} units across {results.length} courses</p>
         </div>
         <div>

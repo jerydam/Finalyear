@@ -54,10 +54,10 @@ export default function RegisterCoursesPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="mx-auto max-w-3xl space-y-6">
       {/* ── Header ── */}
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Course Registration</h1>
+        <h1 className="text-3xl font-extrabold text-foreground">Course registration</h1>
         <p className="text-muted-foreground mt-1">
           Upload your course registration form so your results can be matched to the courses you took.
         </p>
@@ -69,7 +69,7 @@ export default function RegisterCoursesPage() {
         animate={{ opacity: 1, y: 0 }}
         className="panel rounded-xl p-4 flex items-start gap-3"
       >
-        <AlertCircle className="w-4 h-4 text-amber-800 mt-0.5 shrink-0" />
+        <AlertCircle className="w-4 h-4 text-gold mt-0.5 shrink-0" />
         <p className="text-xs text-muted-foreground">
           A grade only appears on your results page once it&apos;s matched to a registered course.
           If your lecturer has already submitted grades for a course you register here, they&apos;ll
@@ -91,7 +91,7 @@ export default function RegisterCoursesPage() {
               value={session}
               onChange={e => setSession(e.target.value)}
               placeholder="2023/2024"
-              className="h-11 bg-secondary border-border"
+              className="h-11 bg-card"
               disabled={isUploading}
             />
           </div>
@@ -102,7 +102,7 @@ export default function RegisterCoursesPage() {
               value={semester}
               onChange={e => setSemester(e.target.value as 'First' | 'Second')}
               disabled={isUploading}
-              className="w-full h-11 rounded-md border border-border bg-secondary px-3 text-sm text-foreground"
+              className="w-full h-11 rounded-md border border-input bg-card px-3 text-sm text-foreground"
             >
               <option value="First">First Semester</option>
               <option value="Second">Second Semester</option>
@@ -155,8 +155,8 @@ export default function RegisterCoursesPage() {
           className="w-full h-11 bg-primary text-primary-foreground"
         >
           {isUploading
-            ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Registering…</>
-            : <><BookMarked className="w-4 h-4 mr-2" />Register Courses</>
+            ? <><Loader2 className="w-4 h-4 animate-spin" />Registering…</>
+            : <><BookMarked className="w-4 h-4" />Register Courses</>
           }
         </Button>
       </motion.div>
@@ -166,11 +166,11 @@ export default function RegisterCoursesPage() {
         <motion.div
           initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="panel rounded-xl p-6 space-y-5 border-emerald-500/30"
+          className="panel rounded-xl p-6 space-y-5 border-gold/40"
         >
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-6 h-6 text-emerald-800" />
+            <div className="w-11 h-11 rounded-xl bg-gold/10 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-6 h-6 text-gold" />
             </div>
             <div>
               <h3 className="font-semibold text-foreground">Registration saved</h3>
@@ -197,9 +197,9 @@ export default function RegisterCoursesPage() {
           </div>
 
           {result.results_matched > 0 && (
-            <div className="p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/20">
+            <div className="p-4 rounded-xl bg-gold/10 border border-gold/40">
               <p className="text-sm text-foreground">
-                <span className="font-semibold text-emerald-800">
+                <span className="font-semibold text-gold">
                   {result.results_matched} grade{result.results_matched !== 1 ? 's' : ''}
                 </span>{' '}
                 already on file {result.results_matched !== 1 ? 'were' : 'was'} matched to
@@ -210,7 +210,7 @@ export default function RegisterCoursesPage() {
           )}
 
           {result.skipped.length > 0 && (
-            <div className="p-4 rounded-xl bg-amber-500/5 border border-amber-500/20">
+            <div className="p-4 rounded-xl bg-gold/10 border border-gold/40">
               <p className="text-sm text-foreground mb-1 font-medium">Not in the course catalog</p>
               <p className="text-xs text-muted-foreground">
                 {result.skipped.join(', ')} — these couldn&apos;t be registered. Contact your

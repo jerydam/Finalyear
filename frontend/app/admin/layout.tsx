@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { Sidebar } from '@/components/navigation/sidebar'
+import { AppShell } from '@/components/navigation/app-shell'
 
 // No demo/preview fallback: this layout previously synthesised an admin user
 // whenever Supabase env vars were absent, which handed out the admin console
@@ -36,17 +36,8 @@ export default async function AdminLayout({
   const userName = user.user_metadata?.full_name || user.email || 'Admin'
 
   return (
-    <div className="min-h-screen bg-background">
-      <Sidebar role="admin" userName={userName} />
-
-      {/* Main Content */}
-      <main className="lg:pl-64">
-        <div className="min-h-screen pt-16 lg:pt-0">
-          <div className="p-4 sm:p-6 lg:p-8">
-            {children}
-          </div>
-        </div>
-      </main>
-    </div>
+    <AppShell role="admin" userName={userName}>
+      {children}
+    </AppShell>
   )
 }

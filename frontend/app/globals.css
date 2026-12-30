@@ -4,50 +4,55 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Certificate paper, banknote green, and stamp red for anything that fails. */
-  --background: #EDF2F0;
-  --foreground: #12231F;
-  --card: #FFFFFF;
-  --card-foreground: #12231F;
-  --popover: #FFFFFF;
-  --popover-foreground: #12231F;
-  --primary: #0B6352;
-  --primary-foreground: #FFFFFF;
-  --secondary: #E3EBE8;
-  --secondary-foreground: #12231F;
-  --muted: #E3EBE8;
-  --muted-foreground: #50645E;
-  --accent: #DCE9E4;
-  --accent-foreground: #0A4F42;
-  --destructive: #B93422;
-  --destructive-foreground: #FFFFFF;
-  --border: #CEDAD5;
-  --input: #B4C5BE;
-  --ring: #0B6352;
-  --chart-1: #0A8066;
-  --chart-2: #7A5BC0;
-  --chart-3: #B7651B;
-  --chart-4: #2F6DB5;
-  --chart-5: #B93422;
+  /* Three colours only: charcoal, gold and white. Everything else here is a
+     lighter or darker step of the charcoal. State is shown by icon and wording,
+     gold for a good result, white for a problem. */
+  color-scheme: dark;
+  --gold: #BF9F61;
+  --gold-strong: #BF9F61;
+  --background: #1A1714;
+  --foreground: #FFFFFF;
+  --card: #2A2521;
+  --card-foreground: #FFFFFF;
+  --popover: #2A2521;
+  --popover-foreground: #FFFFFF;
+  --primary: #BF9F61;
+  --primary-foreground: #211D1A;
+  --secondary: #38322D;
+  --secondary-foreground: #FFFFFF;
+  --muted: #38322D;
+  --muted-foreground: #CFC9C2;
+  --accent: #40382C;
+  --accent-foreground: #FFFFFF;
+  --destructive: #FFFFFF;
+  --destructive-foreground: #211D1A;
+  --border: #433C35;
+  --input: #857A6C;
+  --ring: #BF9F61;
+  --chart-1: #BF9F61;
+  --chart-2: #FFFFFF;
+  --chart-3: #CFC9C2;
+  --chart-4: #857A6C;
+  --chart-5: #433C35;
   --radius: 0.625rem;
-  --sidebar: #0A2E27;
-  --sidebar-foreground: #EAF3EF;
-  --sidebar-primary: #17564A;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #113E35;
+  --sidebar: #211D1A;
+  --sidebar-foreground: #FFFFFF;
+  --sidebar-primary: #BF9F61;
+  --sidebar-primary-foreground: #211D1A;
+  --sidebar-accent: #38322D;
   --sidebar-accent-foreground: #FFFFFF;
-  --sidebar-border: #1B4A40;
-  --sidebar-ring: #8FCDBB;
-  --success: #0B7A63;
-  --warning: #8A5A00;
-  --info: #2F6DB5;
-  --surface: #FFFFFF;
-  --surface-hover: #F4F8F6;
+  --sidebar-border: #433C35;
+  --sidebar-ring: #BF9F61;
+  --success: #BF9F61;
+  --warning: #BF9F61;
+  --info: #CFC9C2;
+  --surface: #2A2521;
+  --surface-hover: #322C27;
 }
 
 @theme inline {
-  --font-sans: var(--font-public-sans), system-ui, sans-serif;
-  --font-display: var(--font-archivo), var(--font-public-sans), sans-serif;
+  --font-sans: var(--font-red-hat-text), system-ui, sans-serif;
+  --font-display: var(--font-red-hat-display), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -76,7 +81,7 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 6px);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -85,6 +90,8 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-gold: var(--gold);
+  --color-gold-strong: var(--gold-strong);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
@@ -100,10 +107,10 @@
     @apply bg-background text-foreground antialiased;
   }
   h1,
-  h2 {
+  h2,
+  h3 {
     font-family: var(--font-display);
-    font-stretch: 112%;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
   }
   a:focus-visible,
   button:focus-visible,
@@ -120,11 +127,11 @@
 @layer utilities {
   .panel {
     @apply bg-card border border-border;
+    box-shadow: 0 8px 24px -16px rgb(0 0 0 / 0.6);
   }
 
   .display {
     font-family: var(--font-display);
-    font-stretch: 112%;
     letter-spacing: -0.02em;
   }
 
@@ -138,6 +145,20 @@
    The transcript's "Print or save as PDF" button prints the real record through
    the browser. Everything except the document sheet is dropped. */
 @media print {
+  /* Paper is white, so the printed transcript is charcoal and dark gold on it. */
+  :root {
+    color-scheme: light;
+    --gold-strong: #8A6A2B;
+    --primary: #8A6A2B;
+    --background: #FFFFFF;
+    --foreground: #211D1A;
+    --card: #FFFFFF;
+    --card-foreground: #211D1A;
+    --secondary: #F1EFEC;
+    --muted-foreground: #5A524A;
+    --border: #D9D4CD;
+  }
+
   @page {
     size: A4;
     margin: 14mm;
@@ -170,6 +191,7 @@
 
   .panel {
     border: 0 !important;
+    box-shadow: none !important;
   }
 
   tr {

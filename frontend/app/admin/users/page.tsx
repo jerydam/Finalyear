@@ -4,6 +4,11 @@ import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Loader2, AlertCircle, UserPlus, Ban, CheckCircle2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/page-header'
+import { PageLoading } from '@/components/academic/page-state'
+import { Pager, TableTools, usePages } from '@/components/data-tools'
+import { StatusPill } from '@/components/status-pill'
+import { Initials } from '@/components/initials'
 import { api, errorMessage, type UserCreateResponse, type UserRecord } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -27,6 +32,10 @@ export default function AdminUsersPage() {
   const [department, setDepartment] = useState('')
   const [matricNo, setMatricNo] = useState('')
   const [level, setLevel] = useState('')
+
+  const [formOpen, setFormOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [roleFilter, setRoleFilter] = useState('all')
 
   const loadUsers = async () => {
     try {
@@ -89,22 +98,23 @@ export default function AdminUsersPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <Loader2 className="w-10 h-10 animate-spin text-primary" />
-        <p className="text-muted-foreground text-sm">Loading users…</p>
-      </div>
-    )
-  }
+  const needle = query.trim().toLowerCase()
+  const paged = usePages(users.filter(u =>
+    (roleFilter === 'all' || u.role === roleFilter) &&
+    [u.full_name, u.email, u.matric_no ?? ''].some(v => v.toLowerCase().includes(needle))
+  ))
+
+  if (loading) return <PageLoading label="Loading users…" />
 
   return (
-    <div className="space-y-8 max-w-6xl">
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">Users</h1>
-        <p className="text-muted-foreground mt-1 text-sm">Create and manage student and lecturer accounts</p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title="Users" description="Every student, lecturer and administrator account.">
+        <Button onClick={() => setFormOpen(!formOpen)} aria-expanded={formOpen} variant={formOpen ? 'outline' : 'default'}>
+          <UserPlus /> {formOpen ? 'Close form' : 'Create account'}
+        </Button>
+      </PageHeader>
 
+      {formOpen && (
       <motion.form
         onSubmit={handleCreate}
         initial={{ opacity: 0, y: 16 }}
@@ -152,24 +162,37 @@ export default function AdminUsersPage() {
           )}
         </div>
         <Button type="submit" disabled={submitting}>
-          {submitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <UserPlus className="w-4 h-4 mr-2" />}
+          {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
           Create Account
         </Button>
       </motion.form>
+      )}
 
       {error ? (
         <div className="flex flex-col items-center justify-center min-h-[30vh] gap-4">
-          <AlertCircle className="w-8 h-8 text-rose-800" />
+          <AlertCircle className="w-8 h-8 text-foreground" />
           <p className="text-muted-foreground text-sm">{error}</p>
         </div>
       ) : (
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="panel rounded-xl overflow-hidden">
+          <TableTools
+            query={query}
+            onQuery={setQuery}
+            placeholder="Search name, email or matric number"
+            value={roleFilter}
+            onValue={setRoleFilter}
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'student', label: 'Students' },
+              { value: 'lecturer', label: 'Lecturers' },
+              { value: 'admin', label: 'Admins' },
+            ]}
+          />
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead>Department</TableHead>
                   <TableHead>Matric No.</TableHead>
@@ -178,29 +201,40 @@ export default function AdminUsersPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {users.map(u => (
+                {paged.visible.map(u => (
                   <TableRow key={u.id}>
-                    <TableCell className="font-medium">{u.full_name}</TableCell>
-                    <TableCell>{u.email}</TableCell>
+                    <TableCell>
+                      <span className="flex items-center gap-3">
+                        <Initials name={u.full_name} />
+                        <span>
+                          <span className="block font-semibold">{u.full_name}</span>
+                          <span className="block text-xs text-muted-foreground">{u.email}</span>
+                        </span>
+                      </span>
+                    </TableCell>
                     <TableCell className="capitalize">{u.role}</TableCell>
                     <TableCell>{u.department || '—'}</TableCell>
                     <TableCell>{u.matric_no || '—'}</TableCell>
                     <TableCell>
-                      <span className={u.is_active ? 'text-emerald-800' : 'text-rose-800'}>
-                        {u.is_active ? 'Active' : 'Deactivated'}
-                      </span>
+                      <StatusPill tone={u.is_active ? 'good' : 'bad'}>{u.is_active ? 'Active' : 'Deactivated'}</StatusPill>
                     </TableCell>
                     <TableCell className="text-right">
                       <Button variant="ghost" size="sm" onClick={() => toggleActive(u)}>
-                        {u.is_active ? <Ban className="w-4 h-4 mr-1.5" /> : <CheckCircle2 className="w-4 h-4 mr-1.5" />}
+                        {u.is_active ? <Ban className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
                         {u.is_active ? 'Deactivate' : 'Reactivate'}
                       </Button>
                     </TableCell>
                   </TableRow>
                 ))}
+                {paged.total === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">No accounts match.</TableCell>
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </div>
+          <Pager {...paged} />
         </motion.div>
       )}
     </div>

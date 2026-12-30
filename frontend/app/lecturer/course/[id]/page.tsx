@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { ArrowLeft, Save, Loader2, AlertCircle, CheckCircle2, Users, Search, Upload } from 'lucide-react'
 import { toast } from 'sonner'
+import { gradeTone } from '@/components/academic/grade-mark'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -27,18 +28,6 @@ function computeLetterGrade(score: number | null): string {
   if (score >= 45) return 'D'
   if (score >= 40) return 'E'
   return 'F'
-}
-
-function getGradeStyle(grade: string): string {
-  switch (grade) {
-    case 'A': return 'bg-emerald-500/10 text-emerald-800'
-    case 'B': return 'bg-sky-500/10 text-sky-800'
-    case 'C': return 'bg-amber-500/10 text-amber-800'
-    case 'D': return 'bg-orange-500/10 text-orange-800'
-    case 'E': return 'bg-rose-400/10 text-rose-800'
-    case 'F': return 'bg-rose-600/10 text-rose-800'
-    default: return 'bg-secondary text-muted-foreground'
-  }
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
@@ -233,7 +222,7 @@ export default function GradingTerminal({ params }: PageProps) {
   }
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6">
       {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div>
@@ -246,7 +235,7 @@ export default function GradingTerminal({ params }: PageProps) {
           </Link>
           {course ? (
             <>
-              <h1 className="text-2xl sm:text-3xl font-bold text-foreground font-mono">{course.course_code}</h1>
+              <h1 className="text-3xl font-extrabold">{course.course_code}</h1>
               <p className="text-muted-foreground mt-1">{course.course_title}</p>
               <p className="text-sm text-muted-foreground mt-0.5">{course.unit_load} credit unit{course.unit_load !== 1 ? 's' : ''}</p>
             </>
@@ -257,7 +246,7 @@ export default function GradingTerminal({ params }: PageProps) {
 
         <div className="flex items-center gap-3 flex-wrap">
           {hasChanges && (
-            <span className="text-xs text-amber-800 flex items-center gap-1.5">
+            <span className="text-xs text-gold flex items-center gap-1.5">
               <AlertCircle className="w-3.5 h-3.5" />
               Unsaved changes
             </span>
@@ -272,7 +261,7 @@ export default function GradingTerminal({ params }: PageProps) {
               className="hidden"
             />
             <span className={cn(
-              'inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border text-sm font-medium text-muted-foreground hover:text-foreground hover:border-primary/30 transition-all',
+              'inline-flex items-center gap-2 h-9 px-4 rounded-lg border border-input bg-card text-sm font-semibold shadow-xs hover:bg-accent hover:text-accent-foreground transition-colors',
               isUploadingFile && 'opacity-50 pointer-events-none'
             )}>
               {isUploadingFile
@@ -288,8 +277,8 @@ export default function GradingTerminal({ params }: PageProps) {
             className=" bg-primary text-primary-foreground"
           >
             {isSaving
-              ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving…</>
-              : <><Save className="w-4 h-4 mr-2" />Save All</>
+              ? <><Loader2 className="w-4 h-4 animate-spin" />Saving…</>
+              : <><Save className="w-4 h-4" />Save All</>
             }
           </Button>
         </div>
@@ -298,30 +287,30 @@ export default function GradingTerminal({ params }: PageProps) {
       {/* ── Stats ── */}
       <div className="grid sm:grid-cols-3 gap-4">
         <div className="panel rounded-xl p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5 text-primary" />
+          <div className="w-10 h-10 rounded-lg bg-primary flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5 text-primary-foreground" />
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Total Students</p>
-            <p className="text-2xl font-bold text-foreground">{students.length}</p>
+            <p className="display text-3xl font-extrabold">{students.length}</p>
           </div>
         </div>
         <div className="panel rounded-xl p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-5 h-5 text-emerald-800" />
+          <div className="w-10 h-10 rounded-lg bg-success flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-5 h-5 text-primary-foreground" />
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Graded</p>
-            <p className="text-2xl font-bold text-foreground">{gradedCount}</p>
+            <p className="display text-3xl font-extrabold">{gradedCount}</p>
           </div>
         </div>
         <div className="panel rounded-xl p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
-            <AlertCircle className="w-5 h-5 text-amber-800" />
+          <div className="w-10 h-10 rounded-lg bg-gold flex items-center justify-center shrink-0">
+            <AlertCircle className="w-5 h-5 text-primary-foreground" />
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Ungraded</p>
-            <p className="text-2xl font-bold text-foreground">{students.length - gradedCount}</p>
+            <p className="display text-3xl font-extrabold">{students.length - gradedCount}</p>
           </div>
         </div>
       </div>
@@ -355,8 +344,8 @@ export default function GradingTerminal({ params }: PageProps) {
             className="h-9"
           >
             {isLoadingRoster
-              ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Loading…</>
-              : <><Users className="w-4 h-4 mr-2" />Load Roster</>
+              ? <><Loader2 className="w-4 h-4 animate-spin" />Loading…</>
+              : <><Users className="w-4 h-4" />Load Roster</>
             }
           </Button>
         </div>
@@ -377,7 +366,7 @@ export default function GradingTerminal({ params }: PageProps) {
           <div>
             <p className="text-sm font-medium text-foreground">Bulk Grade Upload</p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Upload a CSV, Excel, PDF, Word, or TXT file with columns: <code className="font-mono text-primary">matric_no</code>, <code className="font-mono text-primary">course_code</code>, <code className="font-mono text-primary">score</code>. Submitted grades await admin approval before students can see them.
+              Upload a CSV, Excel, PDF, Word, or TXT file with columns: <code className="font-mono text-foreground">matric_no</code>, <code className="font-mono text-foreground">course_code</code>, <code className="font-mono text-foreground">score</code>. Submitted grades await admin approval before students can see them.
             </p>
           </div>
         </div>
@@ -388,9 +377,9 @@ export default function GradingTerminal({ params }: PageProps) {
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="panel rounded-xl p-4 border-amber-500/30 flex items-start gap-3"
+          className="panel rounded-xl p-4 border-gold/40 flex items-start gap-3"
         >
-          <AlertCircle className="w-4 h-4 text-amber-800 mt-0.5 shrink-0" />
+          <AlertCircle className="w-4 h-4 text-gold mt-0.5 shrink-0" />
           <p className="text-xs text-muted-foreground">
             <span className="font-medium text-foreground">
               {unregisteredCount} grade{unregisteredCount !== 1 ? 's' : ''} held pending registration.
@@ -412,7 +401,7 @@ export default function GradingTerminal({ params }: PageProps) {
               placeholder="Search by name or matric number…"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="pl-10 h-10 bg-secondary border-border text-sm"
+              className="pl-10 h-10 bg-card text-sm"
             />
           </div>
         </div>
@@ -465,12 +454,12 @@ export default function GradingTerminal({ params }: PageProps) {
                       <td className="py-4 px-4 text-sm text-foreground">
                         {student.full_name}
                         {!student.is_registered && (
-                          <span className="ml-2 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-800 text-[10px] font-medium uppercase tracking-wide">
+                          <span className="ml-2 px-2 py-0.5 rounded-md bg-gold/10 text-gold text-[10px] font-medium uppercase tracking-wide">
                             Not registered
                           </span>
                         )}
                         {student.approval_status === 'PUBLISHED' && (
-                          <span className="ml-2 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-800 text-[10px] font-medium uppercase tracking-wide">
+                          <span className="ml-2 px-2 py-0.5 rounded-md bg-gold/10 text-gold text-[10px] font-medium uppercase tracking-wide">
                             Published
                           </span>
                         )}
@@ -486,7 +475,7 @@ export default function GradingTerminal({ params }: PageProps) {
                             onBlur={() => setFocusedRow(null)}
                             placeholder="—"
                             className={cn(
-                              'w-20 h-10 text-center font-mono bg-secondary border-border text-sm',
+                              'w-20 h-10 text-center font-mono bg-card text-sm',
                               !isValid && 'border-destructive focus-visible:ring-destructive'
                             )}
                           />
@@ -495,7 +484,7 @@ export default function GradingTerminal({ params }: PageProps) {
                       <td className="py-4 px-4 text-center">
                         <span className={cn(
                           'inline-flex items-center justify-center w-10 h-10 rounded-xl text-sm font-bold',
-                          getGradeStyle(grade)
+                          gradeTone(grade)
                         )}>
                           {grade}
                         </span>
@@ -572,7 +561,7 @@ export default function GradingTerminal({ params }: PageProps) {
             { grade: 'F', range: '0–39' },
           ].map(item => (
             <div key={item.grade} className="flex items-center gap-2">
-              <span className={cn('inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-bold', getGradeStyle(item.grade))}>
+              <span className={cn('inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-bold', gradeTone(item.grade))}>
                 {item.grade}
               </span>
               <span className="text-xs text-muted-foreground">{item.range}</span>

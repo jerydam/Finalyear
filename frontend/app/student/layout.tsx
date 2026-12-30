@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { Sidebar } from '@/components/navigation/sidebar'
+import { AppShell } from '@/components/navigation/app-shell'
 
 // No demo/preview fallback — see app/admin/layout.tsx for why.
 async function getUser() {
@@ -31,17 +31,8 @@ export default async function StudentLayout({
   const userName = user.user_metadata?.full_name || user.email || 'Student'
 
   return (
-    <div className="min-h-screen bg-background">
-      <Sidebar role="student" userName={userName} />
-      
-      {/* Main Content */}
-      <main className="lg:pl-64">
-        <div className="min-h-screen pt-16 lg:pt-0">
-          <div className="p-4 sm:p-6 lg:p-8">
-            {children}
-          </div>
-        </div>
-      </main>
-    </div>
+    <AppShell role="student" userName={userName}>
+      {children}
+    </AppShell>
   )
 }

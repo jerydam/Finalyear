@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   XCircle,
   Loader2,
-  ArrowLeft,
   Hash,
   User,
   GraduationCap,
@@ -21,9 +20,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ApiError, api, errorMessage, type TranscriptVerificationResponse } from '@/lib/api'
 import { Seal } from '@/components/academic/seal'
+import { GearArt } from '@/components/gear-art'
+import { SiteFooter, SiteHeader } from '@/components/site-header'
 import { cn } from '@/lib/utils'
 
-const LOGO_DIGEST = '3f8a1c5e7b2d9046a1c3e5f70918273645546372819abcde0f1e2d3c4b5a6978'
 
 type VerificationState = 'idle' | 'loading' | 'success' | 'error'
 
@@ -72,46 +72,20 @@ export default function VerifyPage() {
   }
 
   return (
-    <div className="min-h-screen relative overflow-hidden">
-      {/* Navigation */}
-      <nav className="relative z-10 border-b border-border/50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <Link href="/" className="flex items-center gap-2">
-              <Seal digest={LOGO_DIGEST} className="size-9 [&_path]:stroke-[1.6] text-primary" />
-              <span className="display text-lg font-bold">ResultChain</span>
-            </Link>
-            <Button asChild variant="outline">
-              <Link href="/login">Sign In</Link>
-            </Button>
-          </div>
-        </div>
-      </nav>
-
-      {/* Main Content */}
-      <main className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-8"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to home
-        </Link>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-10"
-        >
-          <h1 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">
-            Verify a transcript
-          </h1>
-          <p className="text-lg text-muted-foreground max-w-2xl text-pretty">
+    <div className="flex min-h-screen flex-col">
+      <div className="relative isolate overflow-hidden border-b bg-sidebar text-white">
+        <GearArt className="pointer-events-none absolute -right-32 -top-40 -z-10 size-[40rem] text-sidebar-ring/10 lg:text-sidebar-ring/25" />
+        <SiteHeader />
+        <div className="mx-auto max-w-4xl px-4 pb-28 pt-12 sm:px-6 sm:pt-16 lg:px-8">
+          <h1 className="text-4xl font-black sm:text-5xl">Verify a transcript</h1>
+          <p className="mt-4 max-w-2xl text-lg text-white/85 text-pretty">
             Enter the verification code from a transcript to confirm the record was issued by
             this institution and has not been altered since.
           </p>
-        </motion.div>
+        </div>
+      </div>
 
+      <main className="relative z-10 mx-auto -mt-16 w-full max-w-4xl flex-1 px-4 pb-20 sm:px-6 lg:px-8">
         <AnimatePresence mode="wait">
           {verificationState === 'idle' && (
             <motion.div
@@ -142,7 +116,7 @@ export default function VerifyPage() {
                   records cannot be looked up by name or matric number.
                 </p>
                 {trimmedHash !== '' && !isWellFormed && (
-                  <p className="text-sm text-amber-800">
+                  <p className="text-sm text-gold">
                     A verification code is exactly 64 hexadecimal characters.
                   </p>
                 )}
@@ -153,7 +127,7 @@ export default function VerifyPage() {
                 disabled={!isWellFormed}
                 className="w-full h-12 bg-primary text-primary-foreground"
               >
-                <Search className="w-5 h-5 mr-2" />
+                <Search className="w-5 h-5" />
                 Verify Record
               </Button>
             </motion.div>
@@ -184,9 +158,9 @@ export default function VerifyPage() {
               {/* Success Banner */}
               <div className="panel rounded-xl p-6 ">
                 <div className="flex flex-wrap items-center gap-6">
-                  <Seal digest={result.digest} className="size-36 shrink-0 text-primary" />
+                  <Seal digest={result.digest} className="size-36 shrink-0 text-gold-strong" />
                   <div className="min-w-0 flex-1 basis-64">
-                    <h2 className="mb-2 flex items-center gap-2 text-2xl font-bold text-primary">
+                    <h2 className="mb-2 flex items-center gap-2 text-2xl font-bold text-success">
                       <CheckCircle2 className="size-6 shrink-0" /> Genuine record
                     </h2>
                     <p>This institution issued this record, and it matches the code exactly.</p>
@@ -219,12 +193,12 @@ export default function VerifyPage() {
                     className={cn(
                       'p-3 rounded-lg flex items-start gap-2',
                       result.chain_confirmed_at
-                        ? 'bg-emerald-500/5 border border-emerald-500/20'
+                        ? 'bg-gold/10 border border-gold/40'
                         : 'bg-secondary/50'
                     )}
                   >
                     {result.chain_confirmed_at ? (
-                      <LinkIcon className="w-4 h-4 text-emerald-800 mt-0.5 shrink-0" />
+                      <LinkIcon className="w-4 h-4 text-gold mt-0.5 shrink-0" />
                     ) : (
                       <Info className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
                     )}
@@ -290,9 +264,9 @@ export default function VerifyPage() {
                   Attested Results
                 </h4>
                 <div className="grid sm:grid-cols-3 gap-4 mb-6">
-                  <div className="p-4 rounded-xl bg-primary/10 border border-primary/20 text-center">
+                  <div className="p-4 rounded-xl bg-secondary/50 text-center">
                     <p className="text-sm text-muted-foreground mb-1">CGPA</p>
-                    <p className="text-3xl font-bold text-primary">
+                    <p className="text-3xl font-bold">
                       {result.cgpa.toFixed(2)}
                     </p>
                   </div>
@@ -384,27 +358,27 @@ export default function VerifyPage() {
               How Verification Works
             </h3>
             <div className="grid sm:grid-cols-3 gap-6 text-left">
-              <div className="p-4 rounded-xl bg-secondary/30">
-                <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center mb-3">
-                  <span className="text-sm font-bold text-primary">1</span>
+              <div className="panel rounded-xl p-5">
+                <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center mb-3">
+                  <span className="text-sm font-bold text-primary-foreground">1</span>
                 </div>
                 <h4 className="font-medium text-foreground mb-1">Student issues a code</h4>
                 <p className="text-sm text-muted-foreground">
                   The code is a fingerprint of their approved results at the moment it was issued.
                 </p>
               </div>
-              <div className="p-4 rounded-xl bg-secondary/30">
-                <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center mb-3">
-                  <span className="text-sm font-bold text-primary">2</span>
+              <div className="panel rounded-xl p-5">
+                <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center mb-3">
+                  <span className="text-sm font-bold text-primary-foreground">2</span>
                 </div>
                 <h4 className="font-medium text-foreground mb-1">You enter it here</h4>
                 <p className="text-sm text-muted-foreground">
                   We look up the exact record that code was issued against.
                 </p>
               </div>
-              <div className="p-4 rounded-xl bg-secondary/30">
-                <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center mb-3">
-                  <span className="text-sm font-bold text-primary">3</span>
+              <div className="panel rounded-xl p-5">
+                <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center mb-3">
+                  <span className="text-sm font-bold text-primary-foreground">3</span>
                 </div>
                 <h4 className="font-medium text-foreground mb-1">Compare and confirm</h4>
                 <p className="text-sm text-muted-foreground">
@@ -415,6 +389,7 @@ export default function VerifyPage() {
           </motion.div>
         )}
       </main>
+      <SiteFooter />
     </div>
   )
 }

@@ -46,9 +46,12 @@ export function TamperDemo() {
   const intact = digest === ISSUED_DIGEST
 
   return (
-    <div className="panel rounded-xl shadow-[0_24px_60px_-32px_rgba(10,46,39,0.45)]">
+    <div className="overflow-hidden rounded-2xl border bg-card shadow-2xl">
       <div className="flex items-center justify-between gap-4 border-b px-5 py-3.5 sm:px-6">
-        <p className="text-sm font-semibold">Sample result slip</p>
+        <div>
+          <p className="text-sm font-semibold">Sample result slip</p>
+          <p className="text-xs text-muted-foreground">Move a score to see how an altered result is detected</p>
+        </div>
         <button
           type="button"
           onClick={() => setRows(ISSUED)}
@@ -90,7 +93,7 @@ export function TamperDemo() {
       <div
         className={cn(
           'flex items-center gap-5 rounded-b-xl border-t p-5 transition-colors sm:px-6',
-          intact ? 'bg-primary/5 text-primary' : 'bg-destructive/5 text-destructive'
+          intact ? 'bg-success/5 text-success' : 'bg-destructive/5 text-destructive'
         )}
       >
         <Seal digest={digest} className="size-28 shrink-0 sm:size-36" />

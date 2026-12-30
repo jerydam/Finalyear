@@ -9,9 +9,8 @@ import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Seal } from '@/components/academic/seal'
-
-const PANEL_DIGEST = '9c41e07ab35d18f26e90c7d4153ab86f02de94715bc83a6f1e7d205948b6ca13'
+import { GearArt } from '@/components/gear-art'
+import { Logo } from '@/components/logo'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -61,36 +60,30 @@ export default function LoginPage() {
 
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-sidebar p-12 text-sidebar-foreground lg:flex">
-        <Seal
-          digest={PANEL_DIGEST}
-          className="absolute -bottom-72 -right-72 size-[44rem] text-sidebar-ring/30"
-        />
-        <Link href="/" className="relative flex w-fit items-center gap-2 text-sm text-sidebar-foreground/80 hover:text-sidebar-foreground">
-          <ArrowLeft className="size-4" />
-          Back to home
-        </Link>
-        <div className="relative max-w-md">
-          <p className="display text-4xl font-bold leading-tight text-balance xl:text-5xl">
-            Your results, exactly as they were approved.
-          </p>
-          <p className="mt-5 text-lg leading-relaxed text-sidebar-foreground/80">
-            Track your CGPA, plan for your class of degree, and issue transcripts anyone can check.
+      <div className="relative isolate hidden flex-col justify-between overflow-hidden border-r bg-sidebar p-12 text-white lg:flex">
+        <GearArt className="pointer-events-none absolute -bottom-72 -right-72 -z-10 size-[46rem] text-sidebar-ring/25" />
+        <Link href="/" className="w-fit rounded"><Logo /></Link>
+        <div className="max-w-lg">
+          <p className="display text-5xl font-black leading-[1.05] text-balance">Every result, approved and accounted for</p>
+          <p className="mt-6 text-lg leading-relaxed text-white/85">
+            Students view approved results and issue verifiable transcripts. Lecturers submit scores.
+            Administrators approve and publish them.
           </p>
         </div>
-        <p className="relative display font-bold">ResultChain</p>
+        <p className="text-sm text-white/75">Ladoke Akintola University of Technology, Ogbomoso</p>
       </div>
 
-      <div className="flex items-center justify-center p-6 sm:p-12">
+      <div className="flex items-center justify-center bg-card p-6 sm:p-12">
         <div className="w-full max-w-md">
-          <Link href="/" className="mb-8 flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground lg:hidden">
+          <Link href="/" className="mb-10 block w-fit rounded lg:hidden"><Logo /></Link>
+          <Link href="/" className="mb-8 flex items-center gap-2 text-sm w-fit text-muted-foreground hover:text-foreground">
             <ArrowLeft className="size-4" />
             Back to home
           </Link>
 
           <div>
             <div className="mb-8">
-              <h1 className="mb-2 text-3xl font-bold">Sign in</h1>
+              <h1 className="mb-2 text-4xl font-extrabold">Sign in</h1>
               <p className="text-muted-foreground">Use the email and password issued to you.</p>
             </div>
 
@@ -148,7 +141,7 @@ export default function LoginPage() {
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="mr-2 w-5 h-5 animate-spin" />
+                    <Loader2 className="w-5 h-5 animate-spin" />
                     Signing in...
                   </>
                 ) : (

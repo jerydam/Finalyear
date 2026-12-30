@@ -2,9 +2,11 @@
 
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Loader2, AlertCircle, CheckSquare, Clock, ShieldCheck } from 'lucide-react'
+import { Loader2, CheckSquare, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { PageHeader } from '@/components/page-header'
+import { PageError, PageLoading } from '@/components/academic/page-state'
 import {
   api,
   errorMessage,
@@ -64,32 +66,13 @@ export default function AdminApprovalsPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <Loader2 className="w-10 h-10 animate-spin text-primary" />
-        <p className="text-muted-foreground text-sm">Loading pending results…</p>
-      </div>
-    )
-  }
+  if (loading) return <PageLoading label="Loading pending results…" />
 
-  if (error) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <AlertCircle className="w-8 h-8 text-rose-800" />
-        <p className="text-muted-foreground text-sm">{error}</p>
-      </div>
-    )
-  }
+  if (error) return <PageError title="Could not load pending results" detail={error} />
 
   return (
-    <div className="space-y-8 max-w-5xl">
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">Result Approvals</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Grades submitted by lecturers stay hidden from students until approved here
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title="Approvals" description="Students cannot see submitted grades until you publish them here." />
 
       {pending.length === 0 ? (
         <div className="panel rounded-xl p-12 text-center">
@@ -108,11 +91,11 @@ export default function AdminApprovalsPage() {
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          className="panel rounded-xl p-5 border-emerald-500/20"
+          className="panel rounded-xl p-5 border-gold/40"
         >
           <div className="flex items-start gap-4">
-            <div className="w-11 h-11 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5 text-emerald-800" />
+            <div className="w-11 h-11 rounded-xl bg-gold/10 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5 text-gold" />
             </div>
             <div className="min-w-0">
               <p className="font-semibold text-foreground text-sm mb-1">
@@ -147,25 +130,23 @@ export default function AdminApprovalsPage() {
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.05 }}
-                className="panel rounded-xl p-6 flex items-center justify-between gap-4"
+                className="panel flex flex-wrap items-center justify-between gap-5 rounded-xl p-6"
               >
                 <div className="flex items-start gap-4">
-                  <div className="w-11 h-11 rounded-xl flex items-center justify-center bg-amber-500/10 text-amber-800 shrink-0">
-                    <Clock className="w-5 h-5" />
+                  <div className="shrink-0 rounded-lg bg-gold px-4 py-2.5 text-center text-primary-foreground">
+                    <p className="display text-2xl font-extrabold leading-none tabular-nums">{group.submitted_count}</p>
+                    <p className="mt-1 text-xs font-semibold">result{group.submitted_count === 1 ? '' : 's'}</p>
                   </div>
                   <div>
-                    <p className="font-mono font-semibold text-foreground">{group.course_code}</p>
-                    <p className="text-sm text-muted-foreground">{group.course_title}</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {group.session} · {group.semester} Semester · {group.submitted_count} result(s) submitted
-                    </p>
+                    <p className="display text-lg font-bold">{group.course_code}: {group.course_title}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{group.session}, {group.semester} Semester</p>
                   </div>
                 </div>
                 <Button onClick={() => handleApprove(group)} disabled={approvingKey === key}>
                   {approvingKey === key ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <CheckSquare className="w-4 h-4 mr-2" />
+                    <CheckSquare className="w-4 h-4" />
                   )}
                   Approve & Publish
                 </Button>

@@ -88,8 +88,8 @@ export default function TranscriptPage() {
 
   if (courseCount === 0) {
     return (
-      <div className="max-w-4xl space-y-6">
-        <h1 className="text-3xl font-bold">Transcript</h1>
+      <div className="mx-auto max-w-4xl space-y-6">
+        <h1 className="text-3xl font-extrabold">Transcript</h1>
         <div className="panel rounded-xl p-12 text-center">
           <FileCheck className="mx-auto mb-4 size-8 text-muted-foreground" />
           <p className="font-semibold">No records available</p>
@@ -102,10 +102,10 @@ export default function TranscriptPage() {
   }
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
         <div>
-          <h1 className="text-3xl font-bold">Transcript</h1>
+          <h1 className="text-3xl font-extrabold">Transcript</h1>
           <p className="mt-1 text-muted-foreground">
             {anchor ? 'Sealed. Share the code so anyone can check it.' : 'Issue a code to seal this transcript, then print or share it.'}
           </p>
@@ -123,7 +123,7 @@ export default function TranscriptPage() {
         </div>
       </div>
 
-      <article className="panel relative overflow-hidden rounded-xl p-6 sm:p-10 print:p-0">
+      <article className="panel relative overflow-hidden rounded-xl p-6 sm:p-10 print:overflow-visible print:px-2 print:py-0">
         <div className="flex items-start justify-between gap-6 border-b-2 border-primary pb-6">
           <div>
             <p className="display text-2xl font-bold sm:text-3xl">Academic Transcript</p>
@@ -142,7 +142,7 @@ export default function TranscriptPage() {
             </dl>
           </div>
           {anchor ? (
-            <Seal digest={anchor.digest} className="size-24 shrink-0 text-primary animate-in fade-in zoom-in-75 duration-700 motion-reduce:animate-none sm:size-36" />
+            <Seal digest={anchor.digest} className="size-24 shrink-0 text-gold-strong animate-in fade-in zoom-in-75 duration-700 motion-reduce:animate-none sm:size-36" />
           ) : (
             <div className="flex size-24 shrink-0 items-center justify-center rounded-full border border-dashed border-input text-center text-xs text-muted-foreground sm:size-36">
               Not sealed

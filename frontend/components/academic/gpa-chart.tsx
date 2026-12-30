@@ -19,7 +19,7 @@ export function GpaChart({ data }: { data: Point[] }) {
               labelFormatter={(_, payload) => `${payload?.[0]?.payload.term ?? ''} semester`}
               formatter={(value: number) => value.toFixed(2)}
               itemStyle={{ color: 'var(--foreground)' }}
-              contentStyle={{ borderRadius: 8, borderColor: 'var(--border)', fontSize: 13 }}
+              contentStyle={{ borderRadius: 8, backgroundColor: 'var(--popover)', borderColor: 'var(--border)', fontSize: 13 }}
             />
             <Legend verticalAlign="top" align="left" height={32} iconType="plainline" wrapperStyle={{ paddingLeft: 24 }} formatter={v => <span className="text-sm text-foreground">{v}</span>} />
             <Line name="Semester GPA" dataKey="gpa" stroke="var(--chart-1)" strokeWidth={2} dot={{ r: 4, fill: 'var(--chart-1)', stroke: 'var(--card)', strokeWidth: 2 }} activeDot={{ r: 6 }} isAnimationActive={false} />

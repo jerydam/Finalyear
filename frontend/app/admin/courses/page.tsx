@@ -4,6 +4,9 @@ import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Loader2, AlertCircle, BookMarked, Link2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/page-header'
+import { PageLoading } from '@/components/academic/page-state'
+import { Pager, TableTools, usePages } from '@/components/data-tools'
 import {
   api,
   errorMessage,
@@ -39,6 +42,10 @@ export default function AdminCoursesPage() {
   const [assignLecturerId, setAssignLecturerId] = useState('')
   const [assignSession, setAssignSession] = useState('')
   const [assignSemester, setAssignSemester] = useState<'First' | 'Second'>('First')
+
+  const [openForm, setOpenForm] = useState<'create' | 'assign' | 'bulk' | null>(null)
+  const [query, setQuery] = useState('')
+  const [levelFilter, setLevelFilter] = useState('all')
 
   const [bulkSession, setBulkSession] = useState('')
   const [bulkSemester, setBulkSemester] = useState<'First' | 'Second'>('First')
@@ -153,28 +160,42 @@ export default function AdminCoursesPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <Loader2 className="w-10 h-10 animate-spin text-primary" />
-        <p className="text-muted-foreground text-sm">Loading courses…</p>
-      </div>
-    )
-  }
+  const needle = query.trim().toLowerCase()
+  // CSC301 is a 300 level course: the first digit of the code carries the level.
+  const levelOf = (code: string) => code.match(/\d/)?.[0] ?? ''
+  const levels = [...new Set(courses.map(c => levelOf(c.course_code)).filter(Boolean))].sort()
+  const paged = usePages(courses.filter(c =>
+    (levelFilter === 'all' || levelOf(c.course_code) === levelFilter) &&
+    `${c.course_code} ${c.course_title}`.toLowerCase().includes(needle)
+  ))
+
+  if (loading) return <PageLoading label="Loading courses…" />
 
   return (
-    <div className="space-y-8 max-w-6xl">
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">Courses</h1>
-        <p className="text-muted-foreground mt-1 text-sm">Define the course catalog and assign lecturers per term</p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title="Courses" description="The course catalogue, and who teaches each course in a given term.">
+        {([
+          ['create', 'New course', BookMarked],
+          ['assign', 'Assign lecturer', Link2],
+          ['bulk', 'Upload courses', Upload],
+        ] as const).map(([key, label, Icon]) => (
+          <Button
+            key={key}
+            variant={openForm === key ? 'default' : 'outline'}
+            aria-expanded={openForm === key}
+            onClick={() => setOpenForm(openForm === key ? null : key)}
+          >
+            <Icon /> {label}
+          </Button>
+        ))}
+      </PageHeader>
 
-      <div className="grid lg:grid-cols-2 gap-6">
+        {openForm === 'create' && (
         <motion.form
           onSubmit={handleCreateCourse}
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          className="panel rounded-xl p-6 space-y-4"
+          className="panel max-w-3xl rounded-xl p-6 space-y-4"
         >
           <h2 className="font-semibold text-foreground flex items-center gap-2">
             <BookMarked className="w-4 h-4" /> Create Course
@@ -202,17 +223,20 @@ export default function AdminCoursesPage() {
             <Input id="department" value={department} onChange={e => setDepartment(e.target.value)} placeholder="Computer Science" />
           </div>
           <Button type="submit" disabled={creating}>
-            {creating && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+            {creating && <Loader2 className="w-4 h-4 animate-spin" />}
             Create Course
           </Button>
         </motion.form>
+        )}
+
+        {openForm === 'assign' && (
 
         <motion.form
           onSubmit={handleAssign}
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          className="panel rounded-xl p-6 space-y-4"
+          className="panel max-w-3xl rounded-xl p-6 space-y-4"
         >
           <h2 className="font-semibold text-foreground flex items-center gap-2">
             <Link2 className="w-4 h-4" /> Assign Lecturer to Course
@@ -256,26 +280,27 @@ export default function AdminCoursesPage() {
             </div>
           </div>
           <Button type="submit" disabled={assigning}>
-            {assigning && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+            {assigning && <Loader2 className="w-4 h-4 animate-spin" />}
             Assign Lecturer
           </Button>
         </motion.form>
-      </div>
+        )}
 
+      {openForm === 'bulk' && (
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.15 }}
-        className="panel rounded-xl p-6 space-y-4"
+        className="panel max-w-3xl rounded-xl p-6 space-y-4"
       >
         <h2 className="font-semibold text-foreground flex items-center gap-2">
           <Upload className="w-4 h-4" /> Bulk Upload Courses
         </h2>
         <p className="text-xs text-muted-foreground">
-          Upload a CSV, Excel, PDF, or Word file with columns: <code className="font-mono text-primary">course_code</code>,{' '}
-          <code className="font-mono text-primary">course_title</code>, <code className="font-mono text-primary">unit_load</code>,{' '}
-          <code className="font-mono text-primary">lecturer_name</code> (optionally <code className="font-mono text-primary">department</code>,{' '}
-          <code className="font-mono text-primary">level</code>). Lecturer names are matched against existing lecturer accounts —
+          Upload a CSV, Excel, PDF, or Word file with columns: <code className="font-mono text-foreground">course_code</code>,{' '}
+          <code className="font-mono text-foreground">course_title</code>, <code className="font-mono text-foreground">unit_load</code>,{' '}
+          <code className="font-mono text-foreground">lecturer_name</code> (optionally <code className="font-mono text-foreground">department</code>,{' '}
+          <code className="font-mono text-foreground">level</code>). Lecturer names are matched against existing lecturer accounts —
           unmatched names are listed below for manual assignment.
         </p>
         <div className="flex flex-wrap items-center gap-3">
@@ -299,7 +324,7 @@ export default function AdminCoursesPage() {
               onChange={handleBulkUpload}
               className="hidden"
             />
-            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border text-sm font-medium text-muted-foreground hover:text-foreground hover:border-primary/30 transition-all">
+            <span className="inline-flex items-center gap-2 h-9 px-4 rounded-lg border border-input bg-card text-sm font-semibold shadow-xs hover:bg-accent hover:text-accent-foreground transition-colors">
               {isBulkUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
               {isBulkUploading ? 'Uploading…' : 'Upload File'}
             </span>
@@ -307,8 +332,8 @@ export default function AdminCoursesPage() {
         </div>
 
         {bulkResult && bulkResult.unmatched.length > 0 && (
-          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-            <p className="text-xs font-semibold text-amber-800 uppercase tracking-wider mb-2">
+          <div className="rounded-xl border border-gold/40 bg-gold/10 p-4">
+            <p className="text-xs font-semibold text-gold uppercase tracking-wider mb-2">
               Needs Manual Assignment ({bulkResult.unmatched.length})
             </p>
             <div className="space-y-1.5">
@@ -321,14 +346,23 @@ export default function AdminCoursesPage() {
           </div>
         )}
       </motion.div>
+      )}
 
       {error ? (
         <div className="flex flex-col items-center justify-center min-h-[30vh] gap-4">
-          <AlertCircle className="w-8 h-8 text-rose-800" />
+          <AlertCircle className="w-8 h-8 text-foreground" />
           <p className="text-muted-foreground text-sm">{error}</p>
         </div>
       ) : (
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="panel rounded-xl overflow-hidden">
+          <TableTools
+            query={query}
+            onQuery={setQuery}
+            placeholder="Search course code or title"
+            value={levelFilter}
+            onValue={setLevelFilter}
+            options={[{ value: 'all', label: 'All levels' }, ...levels.map(l => ({ value: l, label: `${l}00` }))]}
+          />
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -339,16 +373,24 @@ export default function AdminCoursesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {courses.map(c => (
+                {paged.visible.map(c => (
                   <TableRow key={c.course_id}>
-                    <TableCell className="font-mono font-medium">{c.course_code}</TableCell>
-                    <TableCell>{c.course_title}</TableCell>
+                    <TableCell className="w-40"><span className="rounded-md bg-accent px-2.5 py-1 text-sm font-bold text-accent-foreground">{c.course_code}</span></TableCell>
+                    <TableCell className="font-medium">{c.course_title}</TableCell>
                     <TableCell>{c.unit_load}</TableCell>
                   </TableRow>
                 ))}
+                {paged.total === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={3} className="py-10 text-center text-muted-foreground">
+                      {courses.length === 0 ? 'No courses yet.' : 'No courses match.'}
+                    </TableCell>
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </div>
+          <Pager {...paged} />
         </motion.div>
       )}
     </div>

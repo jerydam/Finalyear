@@ -9,14 +9,14 @@ export function ClassLadder({ cgpa }: { cgpa: number }) {
   return (
     <div>
       <div className="relative pt-3">
-        <div className="flex h-3 gap-0.5 overflow-hidden rounded-full">
+        <div className="flex h-3 gap-0.5 overflow-hidden rounded-sm">
           {ascending.map((c, i) => {
             const end = ascending[i + 1]?.min ?? MAX_GPA
             return (
               <div
                 key={c.label}
                 style={{ width: `${((end - c.min) / MAX_GPA) * 100}%` }}
-                className={c === current ? 'bg-sidebar-ring' : 'bg-sidebar-primary'}
+                className={c === current ? 'bg-sidebar-ring' : 'bg-white/20'}
               />
             )
           })}
