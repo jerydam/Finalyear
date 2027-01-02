@@ -11,6 +11,10 @@ from app.database import get_user_client, supabase_admin
 
 _bearer_scheme = HTTPBearer(auto_error=True)
 
+# The only public-key algorithms accepted. The token's own header names its
+# algorithm, so it must be checked against this list and never trusted.
+_PUBLIC_KEY_ALGORITHMS = ("ES256", "RS256")
+
 # In-process cache of the project's JWKS (asymmetric ES256/RS256 signing
 # keys). Supabase projects created with the newer "JWT Signing Keys" feature
 # sign tokens with a rotating asymmetric key rather than the legacy shared
@@ -111,6 +115,8 @@ async def get_current_user(
                 algorithms=["HS256"],
                 options={"verify_aud": False},  # Supabase tokens may omit `aud`
             )
+        elif header.get("alg") not in _PUBLIC_KEY_ALGORITHMS:
+            raise JWTError("Unsupported signing algorithm")
         else:
             jwk = _get_jwk_for_kid(header.get("kid", ""))
             if jwk is None:
@@ -118,7 +124,7 @@ async def get_current_user(
             payload = jwt.decode(
                 token,
                 jwk,
-                algorithms=[header.get("alg", "ES256")],
+                algorithms=[header["alg"]],
                 options={"verify_aud": False},
             )
     except JWTError as exc:
